@@ -21,7 +21,7 @@ public class GoogleCalendarService : IGoogleCalendarService
         _config = config;
         _unitOfWork = unitOfWork;
     }
-    private const string GOOGLE_APP_NAME = "PlannerParaLideres";
+    private const string GOOGLE_APP_NAME = "OAuth Protagonize";
 
     public async Task CreateGoogleEventAsync(PlannerTask task, AppUser user)
     {
