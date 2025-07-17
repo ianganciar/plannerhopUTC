@@ -1,0 +1,146 @@
+﻿@using PlannerParaLideres.BlazorWasm.Components.PlannerTasksComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.PlannerTaskServices
+@using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos
+@inject IDialogService DialogService
+@inject IPlannerTaskApiService PlannerTaskApiService
+@inject ISnackbar Snackbar
+
+<MudListItem T="PlannerTaskViewModel" OnClick="@(() => OpenTaskDetails(Task))" Style="@GetTaskStyle()">
+    <MudGrid>
+        <MudItem xs="2" Class="d-flex align-items-center">
+            <MudIconButton Style="color: white;" Size="Size.Small"
+                           Icon="@(Task.IsCompleted ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.RadioButtonUnchecked)"
+                           OnClick="@(() => ToggleCompletion(Task))" />
+        </MudItem>
+        <MudItem xs="10" Class="d-flex flex-column">
+            <!-- Título da Tarefa -->
+            <MudText Typo="Typo.body1"
+                     Style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">
+                @Task.Title
+            </MudText>
+
+            <!-- Informações de Data e Horário -->
+            <MudText Typo="Typo.caption" Style="color: white;">
+                @GetFormattedDateRange(Task)
+                @*  @GetFormattedDateRange(Task) *@
+            </MudText>
+        </MudItem>
+    </MudGrid>
+</MudListItem>
+
+
+@code {
+    [Parameter] public PlannerTaskViewModel Task { get; set; } = default!;
+    [Parameter] public EventCallback OnTaskUpdated { get; set; }
+
+    private async Task OpenTaskDetails(PlannerTaskViewModel task)
+    {
+        var parameters = new DialogParameters
+        {
+            { "PlannerTask", task }
+        };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<TaskDetailsDialog>("Detalhes da Tarefa", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        // Se uma edição foi feita, recarregar as tarefas
+        if (result is { Canceled: false })
+        {
+            await OnTaskUpdated.InvokeAsync();
+        }
+    }
+
+    private async Task ToggleCompletion(PlannerTaskViewModel task)
+    {
+        task.IsCompleted = !task.IsCompleted;
+
+        var updateModel = new PlannerTaskInputModel
+            {
+                Title = task.Title,
+                StartDate = task.StartDate,
+                EndDate = task.EndDate,
+                StartTime = task.StartTime,
+                EndTime = task.EndTime,
+                Color = task.Color,
+                Description = task.Description,
+                AllDay = task.AllDay,
+                IsCompleted = task.IsCompleted,
+                TaskType = task.TaskType
+
+            };
+
+        var result = await PlannerTaskApiService.UpdatePlannerTaskAsync(task.Id, updateModel);
+
+        if (result.IsSuccess)
+        {
+            await OnTaskUpdated.InvokeAsync();
+        }
+        else
+        {
+            Snackbar.Add("Erro ao atualizar a tarefa!", Severity.Error);
+        }
+    }
+
+    private async Task ReloadTasks()
+    {
+        await OnTaskUpdated.InvokeAsync();
+    }
+
+    private string GetTaskStyle()
+    {
+        var style = $"background-color: {Task.Color}; color: white; padding: 1px 8px; border-radius: 4px; margin-bottom: 4px;";
+
+        if (Task.IsCompleted)
+        {
+            style += " text-decoration: line-through; opacity: 0.5;";
+        }
+
+        return style;
+    }
+
+    private string GetFormattedDateRange(PlannerTaskViewModel task)
+    {
+        if (task.StartDateTime == null || task.EndDateTime == null)
+            return string.Empty;
+
+        var currentDay = task.StartDateTime?.Date ?? DateTime.Today;
+
+        bool isToday = currentDay.Date == DateTime.Today;
+
+        // Caso seja "AllDay" (Dia inteiro)
+        if (task.AllDay)
+        {
+            if (task.StartDateTime!.Value.Date == task.EndDateTime.Value.Date)
+            {
+                // Exibe apenas a data
+                return isToday ? "Hoje - Dia inteiro" : task.StartDateTime.Value.ToString("ddd, dd/MM");
+            }
+            else
+            {
+                // Exibe o intervalo de datas
+                return isToday ?
+                         $"Hoje até " + $"{task.EndDateTime.Value.ToString("ddd, dd/MM")}" :
+                         $"{task.StartDateTime.Value.ToString("ddd, dd/MM")} - " + $"{task.EndDateTime.Value.ToString("ddd, dd/MM")}";
+            }
+        }
+
+        // Caso seja um evento com horário específico
+        if (task.StartDateTime!.Value.Date == task.EndDateTime.Value.Date)
+        {
+            // Mesmo dia com horários
+            return isToday ?
+            $"Hoje · " + $"{task.StartDateTime.Value.ToString("HH:mm")} - {task.EndDateTime.Value.ToString("HH:mm")}" :
+            $"{task.StartDateTime.Value.ToString("ddd, dd/MM")} · " + $"{task.StartDateTime.Value.ToString("HH:mm")} - {task.EndDateTime.Value.ToString("HH:mm")}";
+        }
+        else
+        {
+            // Intervalo de dias com horários
+            return isToday ?
+            $"{task.StartDateTime.Value.ToString("'Hoje' HH:mm")} - " + $"{task.EndDateTime.Value.ToString("ddd, dd/MM HH:mm")}" :
+            $"{task.StartDateTime.Value.ToString("ddd, dd/MM HH:mm")} - " + $"{task.EndDateTime.Value.ToString("ddd, dd/MM HH:mm")}";
+        }
+    }
+
+}

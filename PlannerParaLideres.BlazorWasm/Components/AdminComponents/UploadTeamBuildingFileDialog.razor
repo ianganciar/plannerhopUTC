@@ -1,0 +1,56 @@
+﻿@* @using Microsoft.AspNetCore.Http
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.TeamBuildingFileServices
+@using PlannerParaLideres.Shared.DTOs.TeamBuildingFileDtos
+@inject ISnackbar Snackbar
+@inject ITeamBuildingFileApiService FileService
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.subtitle1" GutterBottom>Preencha as informações:</MudText>
+        <MudForm>
+            <MudTextField Label="Título" @bind-Value="InputModel.Title" Required="true" />
+            <MudDatePicker Label="Data de Referência" @bind-Date="InputModel.ReferenceDate" Required="true" />
+
+            <MudText Typo="Typo.caption" Class="mt-2">Selecione um arquivo PDF:</MudText>
+            <MudFileUpload T="IBrowserFile"
+                           AcceptedFormats="application/pdf"
+                           MaxFiles="1"
+                           />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Primary" OnClick="Submit">Salvar</MudButton>
+        <MudButton OnClick="() => MudDialog.Cancel()">Cancelar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private TeamBuildingFileInputModel InputModel = new() { ReferenceDate = DateTime.Today };
+
+    [CascadingParameter]
+    MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback OnFileUploaded { get; set; }
+
+    private void HandleFileChanged(IBrowserFile file)
+    {
+        InputModel.File = (IFormFile)file;
+    }
+
+    private async Task Submit()
+    {
+        var result = await FileService.UploadFileAsync(InputModel);
+        if (result.IsSuccess)
+        {
+            Snackbar.Add("Arquivo enviado com sucesso!", Severity.Success);
+            await OnFileUploaded.InvokeAsync(); // Notifica o componente pai
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        else
+        {
+            Snackbar.Add(result.Error ?? "Erro ao enviar o arquivo.", Severity.Error);
+        }
+    }
+}
+ *@

@@ -1,0 +1,126 @@
+﻿@page "/login"
+@layout EmptyLayout
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using PlannerParaLideres.BlazorWasm.Components
+@using PlannerParaLideres.BlazorWasm.Services.AuthServices
+@using PlannerParaLideres.Shared.DTOs.UserDtos
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.UserServices
+@using FluentValidation
+@using PlannerParaLideres.Shared.Validators.UserValidators
+
+@inject IUserApiService UserApiService
+@inject IAuthService AuthService
+@inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+@inject IDialogService DialogService
+
+<MudContainer MaxWidth="MaxWidth.Small">
+    <MudPaper Class="pa-4" Elevation="4">
+
+        <!-- Título -->
+        <MudText Typo="Typo.h4" Align="Align.Center" GutterBottom="true">Login</MudText>
+
+        <!-- Mensagem de Erro -->
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <MudAlert Severity="MudBlazor.Severity.Error" Dense="true" Class="mb-3">@errorMessage</MudAlert>
+        }
+
+        <!-- Formulário -->
+        <MudForm @ref="@form" Model="@loginUserImputModel" Spacing="6" Validation="@(loginUserImputModelValidator.ValidateValue)" ValidationDelay="300" Class="mt-2 mb-2">
+
+            <!-- E-mail -->
+            <MudTextField @bind-Value="loginUserImputModel.Email"
+                          Label="E-mail"
+                          For="@(() => loginUserImputModel.Email)"
+                          Variant="MudBlazor.Variant.Filled"
+                          Immediate="true"
+                          Disabled="@isLoading" />
+
+            <!-- Senha -->
+            <MudTextField @bind-Value="loginUserImputModel.Password"
+                          Label="Senha"
+                          For="@(() => loginUserImputModel.Password)"
+                          Variant="MudBlazor.Variant.Filled"
+                          Immediate="true"
+                          InputType="PasswordInput"
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@PasswordInputIcon"
+                          OnAdornmentClick="TogglePasswordVisibility"
+                          Disabled="@isLoading" />
+        </MudForm>
+
+        <!-- Botão de Login -->
+        @if (!isLoading)
+        {
+            <MudButton Class="mt-6" Variant="MudBlazor.Variant.Filled" Color="Color.Primary" FullWidth="true" Disabled="@isLoading" OnClick="@(async () => await HandleLogin())">
+                Entrar
+            </MudButton>
+
+            <MudText Align="Align.Center" Class="mt-4">
+                <MudLink Href="/forgot-password" >Esqueci minha senha</MudLink>
+            </MudText>
+        }
+        else
+        {
+            <MudGrid Justify="Justify.Center" AlignItems="Center" Class="mt-4">
+                <MudItem>
+                    <MudProgressCircular Color="Color.Primary" Size="Size.Medium" Indeterminate="true" />
+                </MudItem>
+            </MudGrid>
+        }
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private LoginUserInputModel loginUserImputModel = new();
+    private LoginUserInputModelValidator loginUserImputModelValidator = new();
+    private MudForm form = new();
+    private bool isLoading = false;
+    private string errorMessage = "";
+
+    private bool isPasswordVisible;
+    private InputType PasswordInput => isPasswordVisible ? InputType.Text : InputType.Password;
+    private string PasswordInputIcon => isPasswordVisible ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility;
+
+    
+    private void TogglePasswordVisibility()
+    {
+        isPasswordVisible = !isPasswordVisible;
+    }
+
+    private async Task HandleLogin()
+    {
+        isLoading = true;
+        errorMessage = string.Empty;
+
+        await form.Validate();
+
+        if (form.IsValid)
+        {
+            var result = await UserApiService.LoginAsync(loginUserImputModel);
+
+            if (result.IsSuccess && result.Value != null)
+            {
+                await AuthService.MarkUserAsAuthenticated(result.Value.Token);
+                NavigationManager.NavigateTo("/");
+            }
+            else
+            {
+                errorMessage = $"{result.Error}";
+            }
+        }
+        else
+        {
+            Snackbar.Add("Por favor, corrija os erros no formulário.", MudBlazor.Severity.Warning);
+        }
+
+        isLoading = false;
+    }
+
+    private void NavigateToRegister()
+    {
+        NavigationManager.NavigateTo("/register");
+    }
+}

@@ -1,0 +1,168 @@
+﻿@using PlannerParaLideres.BlazorWasm.Components.AdminComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.DayFocusServices
+@using PlannerParaLideres.Shared.DTOs.DayFocusDtos
+@using PlannerParaLideres.Shared.Validators.DayFocusValidators
+
+@inject IDialogService DialogService
+@inject IDayFocusApiService DayFocusApiService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <!-- Cabeçalho -->
+    <TitleContent>
+        <MudGrid Class="d-flex justify-end" Style="margin-top: 5px; margin-right: 10px;">
+            @if (!IsNew)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                Color="Color.Default"
+                OnClick="HandleDeleteFocus"
+                Style="margin-left: auto;" />
+            }
+            <MudIconButton Icon="@Icons.Material.Filled.Close"
+            Color="Color.Default"
+            OnClick="CloseDialog"
+            Size="Size.Medium" />
+        </MudGrid>
+    </TitleContent>
+
+    <!-- Conteúdo -->
+    <DialogContent>
+        <MudForm @ref="_form" Model="@Focus" Validation="@(validator.ValidateValue)" ValidationDelay="300">
+            <!-- Título do Foco do Dia -->
+            <MudGrid Class="mb-4 d-flex align-center">
+                <MudItem xs="1" Class="d-flex align-center">
+                    <MudIcon Icon="@Icons.Material.Filled.MyLocation" Size="Size.Small" Color="Color.Error" />
+                </MudItem>
+                <MudItem xs="10">
+                    @if (IsEditMode)
+                    {
+                        <MudTextField @bind-Value="Focus.Title"
+                        Immediate="true"
+                        Required="true"
+                        For="@(() => Focus.Title)" />
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.h6" Style="white-space: normal; word-wrap: break-word;">
+                            @Focus.Title
+                        </MudText>
+                    }
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+
+    <!-- Botões de Ação -->
+    <DialogActions>
+        @if (!IsNew && !IsEditMode)
+        {
+            <MudButton Color="Color.Default" OnClick="EnterEditMode" Size="Size.Medium">Editar</MudButton>
+        }
+
+        @if (IsEditMode)
+        {
+            <MudButton Color="Color.Primary" OnClick="HandleSaveFocus">Salvar</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public DayFocusInputModel Focus { get; set; } = default!;
+    [Parameter] public Guid? DayFocusId { get; set; }
+    [Parameter] public bool IsNew { get; set; } = false;
+
+    private bool _actionExecuted = false;
+    private MudForm _form = new();
+    private DayFocusInputModelValidator validator = new();
+
+    private bool IsEditMode = false;
+
+    private void EnterEditMode()
+    {
+        IsEditMode = true;
+    }
+
+    protected override void OnInitialized()
+    {
+        if (IsNew)
+        {
+            IsEditMode = true;
+        }
+    }
+
+    private async Task HandleSaveFocus()
+    {
+        _actionExecuted = true;
+        await _form.Validate();
+
+        if (_form.IsValid)
+        {
+            var result = await DayFocusApiService.CreateOrUpdateDayFocusAsync(Focus);
+
+            if (result.IsSuccess)
+            {
+                CloseDialog();
+            }
+            else
+            {
+                Snackbar.Add($"Erro ao salvar Foco do Dia: {result.Error}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task HandleDeleteFocus()
+    {
+        _actionExecuted = true;
+
+        if (DayFocusId != null)
+        {
+            await ConfirmAction(
+                "Excluir",
+                "Tem certeza que deseja excluir? Essa ação não pode ser desfeita.",
+                async () =>
+                {
+                    var result = await DayFocusApiService.DeleteDayFocusAsync(DayFocusId.Value);
+                    if (result.IsSuccess)
+                    {
+                        CloseDialog();
+                    }
+                    else
+                    {
+                        Snackbar.Add("Erro ao excluir o foco do dia.", MudBlazor.Severity.Error);
+                    }
+                });
+        }
+    }
+
+    private async Task ConfirmAction(string title, string message, Func<Task> action)
+    {
+        var parameters = new DialogParameters
+        {
+            { "Title", title },
+            { "Message", message }
+        };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmação", parameters, options);
+        var result = await dialog.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            await action();
+        }
+    }
+
+    private void CloseDialog()
+    {
+        if (_actionExecuted)
+        {
+            MudDialog.Close();
+        }
+        else
+        {
+            MudDialog.Cancel();
+        }
+    }
+}

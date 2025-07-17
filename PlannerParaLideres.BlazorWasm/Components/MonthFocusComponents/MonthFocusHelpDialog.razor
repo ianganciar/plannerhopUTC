@@ -1,0 +1,42 @@
+﻿@inherits ComponentBase
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.h6" GutterBottom="true">Método H-O-P para definir seu Foco do Mês</MudText>
+
+        <MudText Typo="Typo.subtitle2" GutterBottom="true">
+            <b>H - Human</b>
+        </MudText>
+        <MudText Typo="Typo.body2">
+            - Qual é o comportamento foco que eu escolho para mudar e transformar neste mês?<br />
+            - Qual é a ação que irá me ajudar a alcançar essa mudança? (Adicione Tarefas relacionadas)
+        </MudText>
+
+        <MudDivider Class="my-2" />
+
+        <MudText Typo="Typo.subtitle2" GutterBottom="true">
+            <b>O - Organizational</b>
+        </MudText>
+        <MudText Typo="Typo.body2">          
+            - Qual é o comportamento foco que eu escolho desenvolver no time este mês?<br />
+            - Qual é a ação que irei realizar para desenvolver este comportamento? (Adicione Tarefas relacionadas)
+        </MudText>
+
+        <MudDivider Class="my-2" />
+
+        <MudText Typo="Typo.subtitle2" GutterBottom="true">
+            <b>P - Performance</b>
+        </MudText>
+        <MudText Typo="Typo.body2">
+            - Qual é o principal projeto e entrega que tenho neste mês?<br />
+            - Quem são as pessoas responsáveis por isso e como posso apoiá-las?(Adicione Tarefas relacionadas)
+        </MudText>
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Close()">Fechar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] MudDialogInstance MudDialog { get; set; } = default!;
+}

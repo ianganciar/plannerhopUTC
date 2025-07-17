@@ -1,0 +1,882 @@
+﻿@page "/"
+@using PlannerParaLideres.BlazorWasm.Components.AuthComponents
+@using PlannerParaLideres.BlazorWasm.Components.ChecklistComponents
+@using PlannerParaLideres.BlazorWasm.Components.DashboardComponents
+@using PlannerParaLideres.BlazorWasm.Components.DayFocusComponents
+@using PlannerParaLideres.BlazorWasm.Components.MonthFocusComponents
+@using PlannerParaLideres.BlazorWasm.Components.PlannerTasksComponents
+@using PlannerParaLideres.BlazorWasm.Components.YearFocusComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.DayFocusServices
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.LeaderMonthlyChecklist
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.MonthFocusServices
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.PlannerTaskServices
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.TipServices
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.YearFocusServices
+@using PlannerParaLideres.BlazorWasm.Services.RefreshServices
+@using PlannerParaLideres.Shared.DTOs.DayFocusDtos
+@using PlannerParaLideres.Shared.DTOs.LeaderMonthlyChecklistDtos
+@using PlannerParaLideres.Shared.DTOs.MonthFocusDtos
+@using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos
+@using PlannerParaLideres.Shared.DTOs.TipDtos
+@using PlannerParaLideres.Shared.DTOs.YearFocusDtos
+
+@inject IPlannerTaskApiService PlannerTaskApiService
+@inject ITipApiService TipApiService
+@inject ILeaderMonthlyChecklistApiService ChecklistApiService
+@inject IMonthFocusApiService MonthFocusApiService
+@inject IYearFocusApiService YearFocusApiService
+@inject IDayFocusApiService DayFocusApiService
+
+@inject RefreshService RefreshService
+@inject IDialogService DialogService
+
+<AuthorizeView>
+    <Authorized>
+
+        @if (isLoading)
+        {
+            <MudCard>
+                <MudCardHeader>
+                    <MudCardContent>
+                        <MudGrid Class="mt-4" Justify="Justify.SpaceBetween">
+                            <MudSkeleton Height="30px" SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Width="30%" />
+                            <MudSkeleton Height="30px" SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Width="40%" />
+                        </MudGrid>
+                    </MudCardContent>
+                </MudCardHeader>
+                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Style="height: calc(100vh - 180px); width: 100%;" />
+            </MudCard>
+        }
+
+        else
+        {
+
+<MudPaper Elevation="0" Style="height: calc(100vh - 130px); box-sizing: border-box; background-color:transparent">
+
+    <!-- Linha de botões de navegação (fora do grid principal) -->
+    <MudGrid Spacing="2" Class="mb-1">
+        <MudItem xs="12">
+            <MudCard Style="height: auto; padding: 0px;">
+                <MudCardContent Style="padding: 8px;">
+                    <MudGrid Justify="Justify.FlexStart">
+                        <MudItem Style="width:32px;">
+                            <MudButton Variant="MudBlazor.Variant.Text"
+                                       Color="Color.Inherit"
+                                       OnClick="PreviousDay"
+                                       Size="Size.Small"
+                                       Style="min-width:32px; width:32px; height:32px; border-radius:50%;">
+                                <MudIcon Icon="@Icons.Material.Filled.ChevronLeft" />
+                            </MudButton>
+                        </MudItem>
+                        <MudItem Style="width:32px;">
+                            <MudButton Variant="MudBlazor.Variant.Text"
+                                       Color="Color.Inherit"
+                                       OnClick="NextDay"
+                                       Size="Size.Small"
+                                       Style="min-width:32px; width:32px; height:32px; border-radius:50%;">
+                                <MudIcon Icon="@Icons.Material.Filled.ChevronRight" />
+                            </MudButton>
+                        </MudItem>
+                        <MudItem Style="margin-left:8px;">
+                            <MudButton Variant="MudBlazor.Variant.Text"
+                                       Color="Color.Inherit"
+                                       OnClick="LoadTodayTasks">
+                                <MudText Style="font-weight:400;" Typo="Typo.subtitle2">Hoje</MudText>
+                            </MudButton>
+                        </MudItem>
+                        <MudItem Style="margin-left:8px;">
+                            <MudText @onclick="OpenDatePicker"
+                                     Style="font-weight: 700; cursor: pointer;"
+                                     Typo="Typo.h6">
+                                @CurrentDate
+                            </MudText>
+                        </MudItem>
+                        <MudDatePicker @ref="_datePicker"
+                                       @bind-Date="SelectedDate"
+                                       DateFormat="dd/MM/yyyy"
+                                       OpenTo="OpenTo.Date"
+                                       PickerVariant="PickerVariant.Inline"
+                                       Class="d-none">
+                            <PickerActions Context ="pickerContext" >
+                                <MudButton OnClick="@(() => _datePicker.CloseAsync(false))">Cancelar</MudButton>
+                                <MudButton Color="Color.Primary" OnClick="@(() => SelectDate())">Ok</MudButton>
+                            </PickerActions>
+                        </MudDatePicker>
+                    </MudGrid>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+
+    <!-- Grid principal com as colunas -->
+    <MudGrid Spacing="2" Style="height: 100%;">
+
+        <!-- Primeira Coluna: Dia, Dica do Dia, Foco do Dia e Tarefas do Dia -->
+        <MudItem xs="12" sm="3" Class="d-flex flex-column" Style="height: 100%;">
+            <!-- Cabeçalho: Data Atual -->
+            <MudItem xs="12" Class="mb-2" Style="flex: 0 0 auto; min-height: 0;">
+                <MudCard>
+                    <MudCardContent Style="padding: 8px;">
+                        <MudText Align="Align.Center" Typo="Typo.h6">@CurrentDay</MudText>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
+            <!-- Card: Dica do Dia -->
+            <MudItem xs="12" Class="mb-2" Style="flex: 0 0 auto; min-height: 0;">
+                <MudCard>
+                    <MudCardContent>
+                        <MudGrid>
+                            <MudItem xs="1">
+                                <MudIconButton Color="Color.Warning" Size="Size.Small" OnClick="ToggleDayTip" Icon="@(isDayTipExpanded ? Icons.Material.Filled.Lightbulb : Icons.Material.Outlined.Lightbulb)" />
+                            </MudItem>
+                            <MudItem xs="11">
+                                <MudText Style="@(isDayTipExpanded ? "" : "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")">
+                                    @(DayTips.Any() ? DayTips.First().Title : "Nenhuma dica para hoje.")
+                                </MudText>
+                            </MudItem>
+                        </MudGrid>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
+            <!-- Card: Foco do Dia -->
+            <MudItem xs="12" Class="mb-2" Style="flex: 0 0 auto; min-height: 0;">
+                <MudCard>
+                    <MudCardContent>
+                        <MudGrid>
+                            <MudItem xs="1">
+                                <MudIconButton Color="Color.Error" Size="Size.Small" OnClick="ToggleFocusOfDay"
+                                               Icon="@(isFocusOfDayExpanded ? Icons.Material.TwoTone.MyLocation : Icons.Material.Filled.MyLocation)" />
+                            </MudItem>
+                            <MudItem xs="11">
+                                <MudText @onclick="OpenDayFocusDialog" Style="@(isFocusOfDayExpanded ? "word-break: break-word; white-space: normal; cursor: pointer;" : "cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")">
+                                    @(DayFocus is not null ? DayFocus.Title : "Nenhum foco do dia. Clique para adicionar")
+                                </MudText>
+                            </MudItem>
+                        </MudGrid>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
+            <!-- Card: Tarefas do Dia -->
+            <MudItem xs="12" Style="flex: 1 1 0; min-height: 0;">
+                <MudCard Style="height: 100%; display: flex; flex-direction: column;">
+                    <MudCardHeader Style="padding: 8px 16px 0px 16px;">
+                        <CardHeaderContent>
+                            <MudText Style="font-weight: 500">Tarefas do dia</MudText>
+                        </CardHeaderContent>
+                        <CardHeaderActions>
+                            <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenCreateTaskDialog(TaskTypeEnum.PlannerTask))" />
+                        </CardHeaderActions>
+                    </MudCardHeader>
+                    <MudCardContent Class="flex-grow-1" Style="overflow-y: auto; padding-top: 4px;">
+                        <MudTabs PanelClass="pt-2" MinimumTabWidth="90px">
+
+                            <!-- Aba de Tarefas Pendentes -->
+                            @if (PendingTasks.Any())
+                            {
+                                <MudTabPanel Text="Pendentes" >
+                                    <MudList Dense="true" T="PlannerTaskViewModel">
+                                        @foreach (var task in PendingTasks)
+                                        {
+                                            <PlannerParaLideres.BlazorWasm.Components.DashboardComponents.TaskListItem Task="@task" OnTaskUpdated="LoadAll" />
+                                        }
+                                    </MudList>
+                                </MudTabPanel>
+                            }
+
+                            <!-- Aba de Tarefas do Dia (A fazer) -->
+                            <MudTabPanel Text="A fazer">
+                                <MudList Dense="true" T="PlannerTaskViewModel">
+                                    @foreach (var task in TasksOfTheDay.Where(t => !t.IsCompleted))
+                                    {
+                                        <PlannerParaLideres.BlazorWasm.Components.DashboardComponents.TaskListItem Task="@task" OnTaskUpdated="LoadAll" />
+                                    }
+                                    @if (!TasksOfTheDay.Any(t => !t.IsCompleted))
+                                    {
+                                        <MudText Class="p-2" Typo="Typo.body2">Nenhuma tarefa a fazer no dia.</MudText>
+                                    }
+                                </MudList>
+                            </MudTabPanel>
+
+                            <!-- Aba de Tarefas do Dia (Feito) -->
+                            <MudTabPanel Text="Feito" >
+                                <MudList Dense="true" T="PlannerTaskViewModel">
+                                    @foreach (var task in TasksOfTheDay.Where(t => t.IsCompleted))
+                                    {
+                                        <PlannerParaLideres.BlazorWasm.Components.DashboardComponents.TaskListItem Task="@task" OnTaskUpdated="LoadAll" />
+                                    }
+                                    @if (!TasksOfTheDay.Any(t => t.IsCompleted))
+                                    {
+                                        <MudText Class="p-2" Typo="Typo.body2">Nenhuma tarefa concluída no dia.</MudText>
+                                    }
+                                </MudList>
+                            </MudTabPanel>
+
+                        </MudTabs>
+
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+        </MudItem>
+
+        <!-- Segunda Coluna: Semana, Dica da Semana, Tarefas da Semana, Coffee e Atos de Validar -->
+        <MudItem xs="12" sm="3" Class="d-flex flex-column" Style="height: 100%;">
+            <!-- Cabeçalho: Semana do Mês -->
+            <MudItem xs="12" Class="mb-2" Style="flex: 0 0 auto; min-height: 0;">
+                <MudCard>
+                    <MudCardContent Style="padding: 8px;">
+                        <MudText Align="Align.Center" Typo="Typo.h6">@CurrentWeek</MudText>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
+            <!-- Card: Dica da Semana -->
+            <MudItem xs="12" Class="mb-2" Style="flex: 0 0 auto; min-height: 0;">
+                <MudCard>
+                    <MudCardContent>
+                        <MudGrid>
+                            <MudItem xs="1">
+                                <MudIconButton Color="Color.Warning" Size="Size.Small" OnClick="ToggleWeekTip" Icon="@(isWeekTipExpanded ? Icons.Material.Filled.Lightbulb : Icons.Material.Outlined.Lightbulb)" />
+                            </MudItem>
+                            <MudItem xs="11">
+                                <MudText Style="@(isWeekTipExpanded ? "word-break: break-word; white-space: normal;" : "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")">
+                                    @(WeekTips.Any() ? WeekTips.First().Title : "Nenhuma dica para esta semana.")
+                                </MudText>
+                            </MudItem>
+                        </MudGrid>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
+            <!-- Card: Tarefas da Semana -->
+            <MudItem xs="12" Class="mb-2" Style="flex: 1 1 0; min-height: 0;">
+                <MudCard Style="height: 100%; display: flex; flex-direction: column;">
+                    <MudCardHeader Style="padding: 8px 16px 0px 16px;">
+                        <CardHeaderContent>
+                            <MudText Style="font-weight: 500">Tarefas da semana</MudText>
+                        </CardHeaderContent>
+                        <CardHeaderActions>
+                            <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Primary" OnClick="@(() => OpenCreateTaskDialog(TaskTypeEnum.PlannerTask))" />
+                        </CardHeaderActions>
+                    </MudCardHeader>
+                    <MudCardContent Class="flex-grow-1" Style="overflow-y: auto; padding-top: 4px;">
+                        <MudTabs Class="flex-grow-1" PanelClass="pt-2" MinimumTabWidth="90px">
+                            <!-- Aba de Tarefas Pendentes -->
+                            <MudTabPanel Text="A fazer">
+                                <MudList Dense="true" T="PlannerTaskViewModel">
+                                    @foreach (var task in TasksOfWeek.Where(t => !t.IsCompleted))
+                                    {
+                                        <PlannerParaLideres.BlazorWasm.Components.DashboardComponents.TaskListItem Task="@task" OnTaskUpdated="LoadAll" />
+                                    }
+                                    @if (!TasksOfWeek.Any(t => !t.IsCompleted))
+                                    {
+                                        <MudText Class="p-2" Typo="Typo.body2">Nenhuma tarefa a fazer na semana.</MudText>
+                                    }
+                                </MudList>
+                            </MudTabPanel>
+
+                            <!-- Aba de Tarefas Concluídas -->
+                            <MudTabPanel Text="Feito">
+                                <MudList Dense="true" T="PlannerTaskViewModel">
+                                    @foreach (var task in TasksOfWeek.Where(t => t.IsCompleted))
+                                    {
+                                        <PlannerParaLideres.BlazorWasm.Components.DashboardComponents.TaskListItem Task="@task" OnTaskUpdated="LoadAll" />
+                                    }
+                                    @if (!TasksOfWeek.Any(t => t.IsCompleted))
+                                    {
+                                        <MudText Class="p-2" Typo="Typo.body2">Nenhuma tarefa concluída na semana.</MudText>
+                                    }
+                                </MudList>
+                            </MudTabPanel>
+                        </MudTabs>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
+            <!-- Card: Coffee e Atos de Validar -->
+            <MudItem xs="12" Style="flex: 1 1 0; min-height: 0;">
+                <MudCard Style="height: 100%; display: flex; flex-direction: column;">
+                    <MudCardContent Class="flex-grow-1" Style="overflow-y: auto; padding-top: 4px;">
+                        <MudTabs PanelClass="pt-2" MinimumTabWidth="90px">
+                            <!-- Aba: Coffee -->
+                            <MudTabPanel Icon="@Icons.Material.Filled.FreeBreakfast">
+                                <MudList Dense="true" T="PlannerTaskViewModel">
+                                    @foreach (var task in CoffeeTasksOfWeek)
+                                    {
+                                        <PlannerParaLideres.BlazorWasm.Components.DashboardComponents.TaskListItem Task="@task" OnTaskUpdated="LoadAll" />
+                                    }
+                                    @if (!CoffeeTasksOfWeek.Any())
+                                    {
+                                        <MudText Class="p-2" Typo="Typo.body2">Nenhuma tarefa na semana.</MudText>
+                                    }
+                                </MudList>
+                            </MudTabPanel>
+
+                            <!-- Aba: Atos de Validar -->
+                            <MudTabPanel Icon="@Icons.Material.Filled.Verified">
+                                <MudList Dense="true" T="PlannerTaskViewModel">
+                                    @foreach (var task in ValidationActsOfWeek)
+                                    {
+                                        <PlannerParaLideres.BlazorWasm.Components.DashboardComponents.TaskListItem Task="@task" OnTaskUpdated="LoadAll" />
+                                    }
+                                    @if (!ValidationActsOfWeek.Any())
+                                    {
+                                        <MudText Class="p-2" Typo="Typo.body2">Nenhuma tarefa na semana.</MudText>
+                                    }
+                                </MudList>
+                            </MudTabPanel>
+                        </MudTabs>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+        </MudItem>
+
+        <!-- Terceira Coluna: Mês (ocupando o espaço das antigas 3ª e 4ª colunas) -->
+        <MudItem xs="12" sm="6" Class="d-flex flex-column" Style="height: 100%;">
+            <!-- Cabeçalho unificado: Mês Atual -->
+            <MudItem xs="12" Class="mb-2" Style="flex: 0 0 auto; min-height: 0;">
+                <MudCard>
+                    <MudCardContent Style="padding: 8px;">
+                        <MudText Align="Align.Center" Typo="Typo.h6">@CurrentMonth</MudText>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
+            <!-- Grid interno para duas colunas -->
+            <MudGrid Spacing="2" Style="flex: 1 1 0; height: 100%;">
+                <!-- Coluna Esquerda: Dica do Mês e Checklist do Líder -->
+                <MudItem xs="12" sm="6" Class="d-flex flex-column" Style="height: 100%;">
+                    <!-- Card: Dica do Mês -->
+                    <MudItem xs="12" Class="mb-2" Style="flex: 0 0 auto; min-height: 0;">
+                        <MudCard>
+                            <MudCardContent>
+                                <MudGrid>
+                                    <MudItem xs="1">
+                                        <MudIconButton Color="Color.Warning" Size="Size.Small" OnClick="ToggleMonthTip" Icon="@(isMonthTipExpanded ? Icons.Material.Filled.Lightbulb : Icons.Material.Outlined.Lightbulb)" />
+                                    </MudItem>
+                                    <MudItem xs="11">
+                                        <MudText Style="@(isMonthTipExpanded ? "word-break: break-word; white-space: normal;" : "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")">
+                                            @(MonthTips.Any() ? MonthTips.First().Title : "Nenhuma dica para este mês.")
+                                        </MudText>
+                                    </MudItem>
+                                </MudGrid>
+                            </MudCardContent>
+                        </MudCard>
+                    </MudItem>
+
+                    <!-- Card: Checklist do Líder -->
+                    <MudItem xs="12" Style="flex: 1 1 0; min-height: 0;">
+                        <MudCard Style="height: 100%; display: flex; flex-direction: column;">
+                            <MudCardHeader Style="padding: 8px 16px 0px 16px;">
+                                <CardHeaderContent>
+                                    <MudText Style="font-weight: 500">Checklist do Líder</MudText>
+                                </CardHeaderContent>
+                                <CardHeaderActions>
+                                    <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Primary" OnClick="OpenAddChecklistDialog" />
+                                </CardHeaderActions>
+                            </MudCardHeader>
+                            <MudCardContent Class="flex-grow-1" Style="overflow-y: auto;">
+                                <MudList T="LeaderMonthlyChecklistItemViewModel" Dense="true">
+                                    @foreach (var item in LeaderChecklist)
+                                    {
+                                        <LeaderChecklistItem ChecklistItem="@item" OnChecklistUpdated="LoadAll" />
+                                    }
+                                </MudList>
+                            </MudCardContent>
+                        </MudCard>
+                    </MudItem>
+                </MudItem>
+
+                <!-- Coluna Direita: Dica do Livro e Foco do Mês -->
+                <MudItem xs="12" sm="6" Class="d-flex flex-column" Style="height: 100%;">
+
+                    <!-- Card: Dica do Livro -->
+                    <MudItem xs="12" Class="mb-2" Style="flex: 0 0 auto; min-height: 0;">
+                        <MudCard>
+                            <MudCardContent>
+                                <MudGrid>
+                                    <MudItem xs="1">
+                                        <MudIconButton Color="Color.Success" Size="Size.Small" OnClick="ToggleMonthBookTip" Icon="@(isMonthBookTipExpanded ? Icons.Material.Filled.MenuBook : Icons.Material.Outlined.AutoStories)" />
+                                    </MudItem>
+                                    <MudItem xs="11">
+                                        <MudText Style="@(isMonthBookTipExpanded ? "word-break: break-word; white-space: normal;" : "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;")">
+                                            @(MonthBookTips.Any() ? MonthBookTips.First().Title : "Nenhuma dica de livro para este mês.")
+                                        </MudText>
+                                    </MudItem>
+                                </MudGrid>
+                            </MudCardContent>
+                        </MudCard>
+                    </MudItem>
+
+                    <!-- Card: Foco do Mês -->
+                    <MudItem xs="12" Style="flex: 1 1 0; min-height: 0;">
+                        <MudCard Style="height: 100%; display: flex; flex-direction: column;">
+                            <MudCardHeader Style="padding: 8px 16px 0px 16px;">
+                                <CardHeaderContent>
+                                    <MudText Style="font-weight: 500">Foco do Mês</MudText>
+                                </CardHeaderContent>
+                                <CardHeaderActions>
+                                    <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Primary" OnClick="OpenCreateMonthFocusDialog" />
+                                </CardHeaderActions>
+                            </MudCardHeader>
+                            <MudCardContent Class="flex-grow-1" Style="overflow-y: auto;">
+                                <MudList T="MonthFocusViewModel">
+                                    @foreach (var focus in MonthlyFocusList)
+                                    {
+                                        <MonthFocusItem MonthFocus="@focus" OnFocusUpdated="LoadAll" />
+                                    }
+                                    @if (!MonthlyFocusList.Any())
+                                    {
+                                        <MudText Class="p-2" Typo="Typo.body2">Nenhum foco do mês cadastrado.</MudText>
+                                    }
+                                </MudList>
+                            </MudCardContent>
+                        </MudCard>
+                    </MudItem>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+
+    </MudGrid>
+</MudPaper>
+}
+
+
+    </Authorized>
+    <NotAuthorized>
+        <NotAuthComponent />
+    </NotAuthorized>
+</AuthorizeView>
+
+
+@code {
+
+    private bool isLoading = true;
+
+
+    // Dados dos cards
+    private DayFocusViewModel? DayFocus;
+
+    private List<PlannerTaskViewModel> TasksOfTheDay = new();
+    private List<PlannerTaskViewModel> TasksOfWeek = new();
+    private List<PlannerTaskViewModel> CoffeeTasksOfWeek = new();
+    private List<PlannerTaskViewModel> ValidationActsOfWeek = new();
+
+    private List<LeaderMonthlyChecklistItemViewModel> LeaderChecklist = new();
+
+    private List<MonthFocusViewModel> MonthlyFocusList = new();
+
+
+    private List<YearFocusViewModel> AnnualFocusList = new();
+
+    // Método para carregar o Foco do Dia ao trocar a data
+    private async Task LoadDayFocusAsync()
+    {
+        var result = await DayFocusApiService.GetDayFocusByDateAsync(SelectedDate!.Value);
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            DayFocus = result.Value;
+        }
+        else
+        {
+            DayFocus = null;
+        }
+
+        StateHasChanged();
+    }
+
+    // Método para abrir o Dialog para criar/editar o Foco do Dia
+    private async Task OpenDayFocusDialog()
+    {
+        var parameters = new DialogParameters
+    {
+        { "Focus", DayFocus is null
+            ? new DayFocusInputModel { Title = "", ReferenceDate = SelectedDate!.Value }
+            : new DayFocusInputModel { Title = DayFocus.Title, ReferenceDate = DayFocus.ReferenceDate }
+        },
+         {"DayFocusId", DayFocus is not null ? DayFocus.Id : null},
+        { "IsNew", DayFocus is null }
+    };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<DayFocusDialog>("Foco do Dia", parameters, options);
+
+        var result = await dialogReference.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadDayFocusAsync();
+        }
+    }
+
+    private async Task LoadYearFocusAsync()
+    {
+        var currentYear = SelectedDate!.Value.Year;
+        var result = await YearFocusApiService.GetYearFocusesAsync(currentYear);
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            AnnualFocusList = result.Value;
+        }
+        else
+        {
+            AnnualFocusList.Clear();
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task OpenCreateYearFocusDialog()
+    {
+        var parameters = new DialogParameters
+        {
+            { "Focus", new YearFocusInputModel { Title = "", ReferenceYear = SelectedDate!.Value.Year } },
+            { "IsNew", true }
+        };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<YearFocusDialog>("Criar PDI Anual", parameters, options);
+
+        var result = await dialogReference.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAll();
+        }
+    }
+
+    private List<TipViewModel> DayTips = new();
+    private List<TipViewModel> WeekTips = new();
+    private List<TipViewModel> MonthTips = new();
+    private List<TipViewModel> MonthBookTips = new();
+    private List<PlannerTaskViewModel> PendingTasks = new();
+
+
+
+    private bool isDayTipExpanded = false;
+
+    private bool isWeekTipExpanded = false;
+
+    private bool isMonthTipExpanded = false;
+
+    private bool isMonthBookTipExpanded = false;
+
+    private bool isFocusOfDayExpanded = false;
+
+    private void ToggleDayTip()
+    {
+        isDayTipExpanded = !isDayTipExpanded;
+    }
+
+    private void ToggleWeekTip()
+    {
+        isWeekTipExpanded = !isWeekTipExpanded;
+    }
+
+    private void ToggleMonthTip()
+    {
+        isMonthTipExpanded = !isMonthTipExpanded;
+    }
+    private void ToggleMonthBookTip()
+    {
+        isMonthBookTipExpanded = !isMonthBookTipExpanded;
+    }
+    private void ToggleFocusOfDay()
+    {
+        isFocusOfDayExpanded = !isFocusOfDayExpanded;
+    }
+
+    private DateTime? SelectedDate = DateTime.Today;
+
+    private string CurrentDate => SelectedDate!.Value.ToString("dd/MM/yyyy");
+
+    private string CurrentDay => SelectedDate!.Value.ToString("'Dia' dd, dddd", new System.Globalization.CultureInfo("pt-BR"));
+
+    private string CurrentWeek
+    {
+        get
+        {
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            var firstDayOfWeek = culture.DateTimeFormat.FirstDayOfWeek;
+
+            var date = SelectedDate ?? DateTime.Today;
+
+            int diff = (7 + (date.DayOfWeek - firstDayOfWeek)) % 7;
+            var startOfWeek = date.AddDays(-diff).Date;
+            var weekNumber = (startOfWeek.Day - 1) / 7 + 1;
+
+            return $"{weekNumber}º semana";
+        }
+    }
+
+    private string CurrentMonth => SelectedDate!.Value.ToString("MMMM", new System.Globalization.CultureInfo("pt-BR"));
+
+    private string CurrentYear => SelectedDate!.Value.ToString("yyyy");
+
+    private MudDatePicker _datePicker = new();
+
+    private async Task OpenDatePicker()
+    {
+        await _datePicker.ToggleOpenAsync();
+    }
+
+    private async Task SelectDate()
+    {
+        await _datePicker.CloseAsync(true);
+        await LoadAll();
+    }
+
+    private async Task LoadMonthFocusAsync()
+    {
+        var startOfMonth = new DateTime(SelectedDate!.Value.Year, SelectedDate!.Value.Month, 1);
+
+        var result = await MonthFocusApiService.GetMonthFocusesAsync(startOfMonth);
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            MonthlyFocusList = result.Value;
+        }
+        else
+        {
+            MonthlyFocusList.Clear();
+        }
+
+        StateHasChanged();
+    }
+
+
+    private async Task OpenCreateMonthFocusDialog()
+    {
+        var parameters = new DialogParameters
+    {
+        { "Focus", new MonthFocusInputModel { Title = "", ReferenceDate = SelectedDate!.Value } },
+        { "IsNew", true }
+    };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<MonthFocusDialog>("Criar Foco do Mês", parameters, options);
+
+        var result = await dialogReference.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAll();
+        }
+    }
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        RefreshService.OnRefreshRequested += HandleRefreshRequestedWrapper;
+
+        isLoading = true;
+
+        await LoadAll();
+
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    private void HandleRefreshRequestedWrapper()
+    {
+        _ = HandleRefreshRequested();
+    }
+
+    private async Task HandleRefreshRequested()
+    {
+        await LoadTasksAndTipsAsync();
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        RefreshService.OnRefreshRequested -= HandleRefreshRequestedWrapper;
+    }
+
+    private async Task OpenCreateTaskDialog(TaskTypeEnum taskType)
+    {
+        var now = DateTime.Now;
+        var nextHour = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0).AddHours(1);
+
+        var parameters = new DialogParameters
+        {
+            { "plannerTaskInputModel", new PlannerTaskInputModel
+                {
+                    StartDate = DateTime.Today,
+                    StartTime = nextHour.TimeOfDay,
+                    EndTime = nextHour.AddHours(1).TimeOfDay,
+                    Color = MudBlazor.Colors.DeepPurple.Default,
+                    TaskType = taskType
+                }
+            }
+        };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<CreateTaskDialog>(null, parameters, options);
+        var result = await dialogReference.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            await LoadTasksAndTipsAsync(); // Recarrega as tarefas após a criação
+        }
+    }
+
+    private async Task LoadChecklistAsync()
+    {
+        var result = await ChecklistApiService.GetOrCreateChecklistForUserAsync(SelectedDate!.Value);
+        if (result.IsSuccess && result.Value is not null)
+        {
+            LeaderChecklist = result.Value;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ToggleChecklistCompletion(LeaderMonthlyChecklistItemViewModel item)
+    {
+        var result = await ChecklistApiService.ToggleChecklistCompletionAsync(item.Id);
+        if (result.IsSuccess)
+        {
+            item.IsCompleted = !item.IsCompleted; // Atualiza o estado no frontend
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteChecklistItem(Guid id)
+    {
+        var result = await ChecklistApiService.DeleteChecklistItemAsync(id);
+        if (result.IsSuccess)
+        {
+            LeaderChecklist.RemoveAll(i => i.Id == id);
+            StateHasChanged();
+        }
+    }
+
+    private async Task OpenAddChecklistDialog()
+    {
+        var newItem = new AddChecklistItemInputModel
+            {
+                ChecklistMonth = SelectedDate!.Value, // Data do mês atual
+                Title = "" // Campo vazio para ser preenchido
+            };
+
+        var parameters = new DialogParameters
+    {
+        { "ChecklistItem", newItem },
+        { "IsNew", true }
+    };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<LeaderChecklistDialog>("Adicionar Item", parameters, options);
+
+        var result = await dialogReference.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadChecklistAsync(); // Atualiza a lista após adição
+        }
+    }
+
+    private async Task LoadAll()
+    {
+        await LoadTasksAndTipsAsync();
+        await LoadChecklistAsync();
+        await LoadMonthFocusAsync();
+        await LoadYearFocusAsync();
+        await LoadDayFocusAsync();
+    }
+
+    private async Task LoadTasksAndTipsAsync()
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var firstDayOfWeek = culture.DateTimeFormat.FirstDayOfWeek;
+
+        int diff = (7 + (SelectedDate!.Value.DayOfWeek - firstDayOfWeek)) % 7;
+        var startOfWeek = SelectedDate!.Value.AddDays(-diff).Date;
+        var endOfWeek = startOfWeek.AddDays(6).Date;
+
+        var startOfDay = SelectedDate!.Value.Date;
+        var endOfDay = startOfDay.AddDays(1).AddTicks(-1);
+
+        var startOfMonth = new DateTime(SelectedDate.Value.Year, SelectedDate.Value.Month, 1);
+        var endOfMonth = startOfMonth.AddMonths(1).AddTicks(-1);
+
+        // Buscar tarefas da semana
+        var resultAllWeekTasks = await PlannerTaskApiService.GetPlannerTasksAsync(startOfWeek, endOfWeek);
+
+        if (resultAllWeekTasks.IsSuccess && resultAllWeekTasks.Value is not null)
+        {
+            var allTasks = resultAllWeekTasks.Value;
+
+            TasksOfWeek = allTasks.Where(t => t.TaskType == TaskTypeEnum.PlannerTask).ToList();
+
+            TasksOfTheDay = allTasks
+                .Where(x => x.StartDate >= startOfDay && x.StartDate <= endOfDay ||
+                           x.EndDate >= startOfDay && x.EndDate <= endOfDay ||
+                           x.StartDate < startOfDay && x.EndDate > endOfDay)
+                .ToList();
+
+            CoffeeTasksOfWeek = allTasks.Where(t => t.TaskType == TaskTypeEnum.CoffeeBreak).ToList();
+            ValidationActsOfWeek = allTasks.Where(t => t.TaskType == TaskTypeEnum.Acknowledge).ToList();
+        }
+        else
+        {
+            TasksOfTheDay.Clear();
+            CoffeeTasksOfWeek.Clear();
+            ValidationActsOfWeek.Clear();
+            TasksOfWeek.Clear();
+        }
+
+        // Buscar tarefas pendentes (exceto do dia atual)
+        var pendingResult = await PlannerTaskApiService.GetPendingTasksAsync(1, 100);
+        if (pendingResult.IsSuccess && pendingResult.Value is not null)
+        {
+            PendingTasks = pendingResult.Value.Tasks
+                .Where(t => t.StartDateTime == null || t.StartDateTime.Value.Date != SelectedDate.Value.Date)
+                .ToList();
+
+        }
+        else
+        {
+            PendingTasks.Clear();
+        }
+
+        // Dicas do dia
+        var dayTipResult = await TipApiService.GetAllTipsAsync(startOfDay, endOfDay, TipTypeEnum.Daily);
+        DayTips = dayTipResult.IsSuccess && dayTipResult.Value is not null ? dayTipResult.Value : new List<TipViewModel>();
+
+        // Dicas da semana
+        var weekTipResult = await TipApiService.GetAllTipsAsync(startOfWeek, endOfWeek, TipTypeEnum.Weekly);
+        WeekTips = weekTipResult.IsSuccess && weekTipResult.Value is not null ? weekTipResult.Value : new List<TipViewModel>();
+
+        // Dicas do mês
+        var monthTipResult = await TipApiService.GetAllTipsAsync(startOfMonth, endOfMonth, TipTypeEnum.Monthly);
+        MonthTips = monthTipResult.IsSuccess && monthTipResult.Value is not null ? monthTipResult.Value : new List<TipViewModel>();
+
+        // Dicas de livro do mês
+        var monthBookTipResult = await TipApiService.GetAllTipsAsync(startOfMonth, endOfMonth, TipTypeEnum.MonthlyBook);
+        MonthBookTips = monthBookTipResult.IsSuccess && monthBookTipResult.Value is not null ? monthBookTipResult.Value : new List<TipViewModel>();
+
+        StateHasChanged();
+    }
+
+
+
+    // Métodos para navegação entre dias
+
+    private async Task PreviousDay()
+    {
+        SelectedDate = SelectedDate!.Value.AddDays(-1);
+        await LoadAll();
+    }
+
+    private async Task NextDay()
+    {
+        SelectedDate = SelectedDate!.Value.AddDays(1);
+        await LoadAll();
+    }
+
+    private async Task LoadTodayTasks()
+    {
+        SelectedDate = DateTime.Today;
+        await LoadAll();
+    }
+}

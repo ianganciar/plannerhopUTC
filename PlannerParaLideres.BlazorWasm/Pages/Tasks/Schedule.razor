@@ -1,0 +1,598 @@
+﻿@page "/schedule"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using PlannerParaLideres.BlazorWasm.Components.AuthComponents
+@using PlannerParaLideres.BlazorWasm.Components.PlannerTasksComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.PlannerTaskServices
+@using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos
+@using PlannerParaLideres.BlazorWasm.Services.RefreshServices
+@using static PlannerParaLideres.BlazorWasm.Pages.Tasks.Calendar
+
+@inject IDialogService DialogService
+@inject IPlannerTaskApiService PlannerTaskApiService
+@inject RefreshService RefreshService
+
+<AuthorizeView>
+    <Authorized>
+
+        @if (isLoading)
+        {
+            <MudCard>
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+
+
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudGrid Class="mt-4" Justify="Justify.FlexStart">
+
+                            <MudSkeleton Height="30px" SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Width="10%" />
+                            <MudSkeleton Height="30px" Class="ms-5" SkeletonType="SkeletonType.Rectangle" Animation="Animation.Wave" Width="20%" />
+                        </MudGrid>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudSkeleton Class="mb-5" SkeletonType="SkeletonType.Rectangle" Height="50px" Animation="Animation.Pulse" Width="100%" />
+                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Style="height: calc(100vh - 200px); width: 100%;" />
+
+            </MudCard>
+        }
+        else
+        {
+
+            <MudPaper style="height: calc(100vh - 100px);" Class="pt-2">
+                <MudGrid Class="ps-2 mb-2" Justify="Justify.FlexStart">
+
+                    <MudItem>
+
+                        <MudGrid>
+                            <MudItem Class="d-flex gap-1">
+                                <MudButton Variant="MudBlazor.Variant.Text"
+                                           Color="Color.Inherit"
+                                           OnClick="PreviousMonth"
+                                           Size="Size.Small"
+                                           Style="min-width: 36px; width: 36px; height: 36px; border-radius: 50%;">
+                                    <MudIcon Icon="@Icons.Material.Filled.ChevronLeft" />
+                                </MudButton>
+
+                                <MudButton Variant="MudBlazor.Variant.Text"
+                                           Color="Color.Inherit"
+                                           OnClick="NextMonth"
+                                           Size="Size.Small"
+                                           Style="min-width: 36px; width: 36px; height: 36px; border-radius: 50%;">
+                                    <MudIcon Icon="@Icons.Material.Filled.ChevronRight" />
+                                </MudButton>
+                            </MudItem>
+
+                            <MudItem>
+                                <MudButton Class="ms-1" Variant="MudBlazor.Variant.Text" Color="Color.Inherit" OnClick="LoadTodayTasks">
+                                    <MudText Style="font-weight: 400;" Typo="Typo.subtitle2">Hoje</MudText>
+                                </MudButton>
+                            </MudItem>
+                        </MudGrid>
+
+                    </MudItem>
+
+                    <MudItem>
+                        <MudText Style="font-weight: 700;" Typo="Typo.h5" Color="Color.Inherit">
+                            @MonthRange
+                        </MudText>
+                    </MudItem>
+
+                </MudGrid>
+
+                @if (PendingTasks.Any())
+                {
+                    <MudExpansionPanels>
+                        <MudExpansionPanel HideIcon="true" @bind-Expanded="@isExpanded">
+                            <TitleContent>
+                                <div class="d-flex align-items-center mt-2">
+                                    <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Medium" />
+
+                                    <MudBadge Content="@TotalPendingTasks" Color="Color.Warning" Class="ml-2">
+                                        <MudText Class="ml-2">Tarefas Pendentes</MudText>
+                                    </MudBadge>
+
+                                    <MudIcon Icon="@(isExpanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                             Class="ml-auto" />
+                                </div>
+                            </TitleContent>
+
+                            <!-- Conteúdo das Tarefas Pendentes -->
+                            <ChildContent>
+                                <MudCard Elevation="0" Style="max-height: 50vh; overflow-y: auto;">
+                                    <MudCardContent>
+                                        @foreach (var task in PendingTasks)
+                                        {
+                                            <MudCard Class="mb-1"
+                                                     Style="cursor:pointer"
+                                                     @onclick="@(() => OpenTaskDetailsDialog(task))"
+                                                     Elevation="2">
+                                                <MudCardContent>
+                                                    <MudGrid>
+                                                        <MudItem>
+                                                            <MudIcon Icon="@Icons.Material.Filled.Circle" Style="@GetTaskIconStyle(task)" />
+                                                        </MudItem>
+
+                                                        <MudItem xs="4">
+                                                            <MudText Typo="Typo.body2" Style="@GetTaskTextStyle(task)">
+                                                                @GetFormattedDateRangeForPendingTasks(task)
+                                                            </MudText>
+                                                        </MudItem>
+
+                                                        <MudItem xs="8">
+                                                            <MudText Typo="Typo.subtitle2" Style="@GetTaskTextStyle(task)">
+                                                                @task.Title
+                                                            </MudText>
+                                                        </MudItem>
+                                                    </MudGrid>
+                                                </MudCardContent>
+                                            </MudCard>
+                                        }
+
+                                        <!-- Botão para Carregar Mais -->
+                                        @if (PendingTasks.Count < TotalPendingTasks)
+                                        {
+                                            <MudButton Class="mt-3" FullWidth OnClick="LoadMoreTasks" Color="Color.Primary" Variant="MudBlazor.Variant.Text">
+                                                Carregar Mais
+                                            </MudButton>
+                                        }
+                                    </MudCardContent>
+                                </MudCard>
+                            </ChildContent>
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
+                }
+
+                <!-- Conteúdo -->
+                <MudCard Elevation="0">
+                    <MudCardContent>
+                        @if (FutureTasksByDay.Any() || IsViewingToday)
+                        {
+
+                            @if (IsViewingToday && !FutureTasksByDay.ContainsKey(DateTime.Today))
+                            {
+                                <MudGrid Justify="Justify.FlexStart" Class="align-items-center mt-1 mb-5" Spacing="2">
+                                    <MudItem xs="12" sm="3" md="3" lg="2" Class="d-flex align-items-center">
+                                        <MudGrid>
+                                            <MudItem>
+                                                <MudAvatar Size="Size.Medium"
+                                                           Variant="MudBlazor.Variant.Filled"
+                                                           Color="Color.Primary"
+                                                           Style="font-size:20px; font-weight:bold;">
+                                                    @DateTime.Today.Day
+                                                </MudAvatar>
+                                            </MudItem>
+
+                                            <MudItem>
+                                                <MudGrid Spacing="1" Class="ms-2">
+                                                    <MudItem>
+                                                        <MudText Color="Color.Primary" Typo="Typo.subtitle2">
+                                                            @DateTime.Today.ToString("MMM", new System.Globalization.CultureInfo("pt-BR")).ToUpper()
+                                                        </MudText>
+                                                    </MudItem>
+                                                    <MudItem>
+                                                        <MudText Color="Color.Primary" Typo="Typo.caption">
+                                                            @DateTime.Today.ToString("ddd", new System.Globalization.CultureInfo("pt-BR")).ToUpper()
+                                                        </MudText>
+                                                    </MudItem>
+                                                </MudGrid>
+                                            </MudItem>
+                                        </MudGrid>
+                                    </MudItem>
+
+                                    <!-- Texto de Nenhuma Tarefa -->
+                                    <MudItem xs="12" sm="9" md="9" lg="10">
+                                        <MudText Typo="Typo.body1" Color="Color.Inherit">
+                                            Nenhuma tarefa para hoje.
+                                        </MudText>
+                                    </MudItem>
+                                </MudGrid>
+
+                                <MudDivider />
+                            }
+
+                            @foreach (var day in FutureTasksByDay)
+                            {
+                                <!-- Linha do Dia -->
+                                <MudGrid Justify="Justify.FlexStart" Class="align-items-center mt-1 mb-1" Spacing="2">
+                                    <!-- Data com Avatar -->
+                                    <MudItem xs="12" sm="3" md="3" lg="2" Class="d-flex align-items-center">
+                                        <MudGrid>
+                                            <MudItem>
+                                                <MudAvatar Size="Size.Medium"
+                                                           Variant="MudBlazor.Variant.Filled"
+                                                           Color="@(day.Key.Date == DateTime.Today ? Color.Primary : Color.Inherit)"
+                                                           Style="font-size:20px; font-weight:bold;">
+                                                    @day.Key.Day
+                                                </MudAvatar>
+                                            </MudItem>
+
+                                            <MudItem>
+                                                <MudGrid Spacing="1" Class="ms-2">
+                                                    <MudItem>
+                                                        <MudText Color="@(day.Key.Date == DateTime.Today ? Color.Primary : Color.Inherit)"
+                                                                 Typo="Typo.subtitle2">
+                                                            @day.Key.ToString("MMM", new System.Globalization.CultureInfo("pt-BR")).ToUpper()
+                                                        </MudText>
+                                                    </MudItem>
+                                                    <MudItem>
+                                                        <MudText Color="@(day.Key.Date == DateTime.Today ? Color.Primary : Color.Inherit)"
+                                                                 Typo="Typo.caption">
+                                                            @day.Key.ToString("ddd", new System.Globalization.CultureInfo("pt-BR")).ToUpper()
+                                                        </MudText>
+                                                    </MudItem>
+                                                </MudGrid>
+                                            </MudItem>
+                                        </MudGrid>
+                                    </MudItem>
+
+                                    <!-- Tarefas -->
+                                    <MudItem xs="12" sm="9" md="9" lg="10">
+                                        @foreach (var task in day.Value)
+                                        {
+                                            <MudCard Class="mb-1"
+                                                     Style="cursor:pointer"
+                                                     @onclick="@(() => OpenTaskDetailsDialog(task))"
+                                                     Elevation="0">
+                                                <MudCardContent>
+                                                    <MudGrid>
+                                                        <!-- Indicador de Cor -->
+                                                        <MudItem>
+                                                            <MudIcon Icon="@Icons.Material.Filled.Circle" Style="@GetTaskIconStyle(task)" />
+                                                        </MudItem>
+
+                                                        <!-- Hora -->
+                                                        <MudItem xs="4" sm="3" md="2">
+                                                            <MudText Typo="Typo.body2" Style="@GetTaskTextStyle(task)">
+                                                                @GetFormattedDateRange(task, day.Key)
+                                                            </MudText>
+                                                        </MudItem>
+
+                                                        <!-- Titulo -->
+                                                        <MudItem xs="6" sm="6" md="6">
+                                                            <MudText Typo="Typo.subtitle2" Style="@GetTaskTextStyle(task)">
+                                                                @task.Title @(GetTaskDayInfo(task, day.Key))
+                                                            </MudText>
+                                                        </MudItem>
+                                                    </MudGrid>
+                                                </MudCardContent>
+                                            </MudCard>
+
+
+                                        }
+
+                                    </MudItem>
+                                </MudGrid>
+                                <MudDivider />
+                            }
+
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body1">Nenhuma programação encontrada.</MudText>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            </MudPaper>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <NotAuthComponent />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private Dictionary<DateTime, List<PlannerTaskViewModel>> FutureTasksByDay = new();
+    private string MonthRange { get; set; } = string.Empty;
+    private DateTime CurrentStartDate { get; set; } = DateTime.Today;
+
+    private bool isExpanded = false;
+
+    private List<PlannerTaskViewModel> PendingTasks = new();
+    private int TotalPendingTasks = 0; // Total de tarefas pendentes
+    private int CurrentPage = 1;
+    private int PageSize = 10;
+    private bool IsLoadingMore = false;
+
+    private bool IsViewingToday = true; // Indica se a visualização está focada em "Hoje"
+
+    private bool isLoading = true;
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        RefreshService.OnRefreshRequested += HandleRefreshRequested; // Inscreve no evento
+        await LoadPendingTasks(); // Carrega as tarefas pendentes
+        await LoadFutureTasks(true); // Carrega os dados inicialmente
+        isLoading = false;
+    }
+
+    private async void HandleRefreshRequested()
+    {
+        await LoadPendingTasks(true); // Recarrega as tarefas pendentes
+                                      // Mantém a visualização em "Hoje" caso estivesse antes do refresh
+        await LoadFutureTasks(IsViewingToday);
+
+        StateHasChanged(); // Atualiza a UI
+    }
+
+    public void Dispose()
+    {
+        RefreshService.OnRefreshRequested -= HandleRefreshRequested; // Remove o evento ao sair da página
+    }
+
+    private string GetFormattedDateRangeForPendingTasks(PlannerTaskViewModel task)
+    {
+        if (task.StartDateTime == null || task.EndDateTime == null)
+            return string.Empty;
+
+        var culture = new System.Globalization.CultureInfo("pt-BR");
+        var startDate = task.StartDateTime.Value.Date;
+        var endDate = task.EndDateTime.Value.Date;
+        var isAllDay = task.AllDay; // Supondo que essa propriedade indica se a tarefa dura o dia inteiro
+
+        // Caso seja um único dia
+        if (startDate == endDate)
+        {
+            if (isAllDay)
+            {
+                // Exibir apenas o dia
+                return $"{startDate:dd/MM/yy}";
+            }
+            else
+            {
+                // Exibir o dia e os horários
+                return $"{startDate:dd/MM/yy} • {task.StartDateTime.Value:HH:mm} - {task.EndDateTime.Value:HH:mm}";
+            }
+        }
+
+        // Caso seja mais de um dia
+        if (isAllDay)
+        {
+            // Exibir o intervalo de dias
+            return $"{startDate:dd/MM/yy} - {endDate:dd/MM/yy}";
+        }
+        else
+        {
+            // Exibir o intervalo de dias com horários
+            return $"{startDate:dd/MM/yy} {task.StartDateTime.Value:HH:mm} - {endDate:dd/MM/yy} {task.EndDateTime.Value:HH:mm}";
+        }
+    }
+
+    private string GetFormattedDateRange(PlannerTaskViewModel task, DateTime currentDay)
+    {
+        if (task.StartDateTime == null || task.EndDateTime == null)
+            return string.Empty;
+
+        var culture = new System.Globalization.CultureInfo("pt-BR");
+
+        var totalDays = (task.EndDateTime.Value.Date - task.StartDateTime.Value.Date).Days + 1;
+        var currentDayNumber = (currentDay - task.StartDateTime.Value.Date).Days + 1;
+
+        // Se for um evento de apenas 1 dia
+        if (task.StartDateTime.Value.Date == task.EndDateTime.Value.Date)
+        {
+            return $"{task.StartDateTime.Value:HH:mm} - {task.EndDateTime.Value:HH:mm}";
+        }
+
+        // Se for um evento de exatamente 2 dias
+        if (totalDays == 2)
+        {
+            if (currentDay == task.StartDateTime.Value.Date)
+            {
+                return $"{task.StartDateTime.Value:HH:mm}";
+            }
+            return $"Até {task.EndDateTime.Value:HH:mm}";
+        }
+
+        // Se for o primeiro dia de um evento com 3 ou mais dias
+        if (currentDay == task.StartDateTime.Value.Date)
+        {
+            return $"{task.StartDateTime.Value:HH:mm}";
+        }
+
+        // Se for o último dia de um evento com 3 ou mais dias
+        if (currentDay == task.EndDateTime.Value.Date)
+        {
+            return $"Até {task.EndDateTime.Value:HH:mm}";
+        }
+
+        // Dias intermediários (dia todo)
+        return "Dia inteiro";
+    }
+
+    private string GetTaskTextStyle(PlannerTaskViewModel task)
+    {
+        // Define o estilo condicional para tarefas concluídas
+        var textDecoration = task.IsCompleted ? "line-through" : "none";
+        var opacity = task.IsCompleted ? "0.5" : "1"; // Reduz a opacidade se a tarefa estiver concluída
+
+        return $"text-decoration: {textDecoration}; opacity: {opacity};";
+    }
+
+    private string GetTaskDayInfo(PlannerTaskViewModel task, DateTime currentDay)
+    {
+        if (task.StartDateTime == null || task.EndDateTime == null)
+            return string.Empty;
+
+        var totalDays = (task.EndDateTime.Value.Date - task.StartDateTime.Value.Date).Days + 1;
+        var currentDayNumber = (currentDay - task.StartDateTime.Value.Date).Days + 1;
+
+        // Se for um evento de vários dias, retorna a contagem (dia X/Y)
+        return totalDays > 1 ? $"(dia {currentDayNumber}/{totalDays})" : "";
+    }
+
+    private string GetTaskIconStyle(PlannerTaskViewModel task)
+    {
+        // Define a opacidade do círculo com base no status de conclusão
+        var opacity = task.IsCompleted ? "0.2" : "1"; // Transparente se concluído
+        return $"color: {task.Color}; font-size: 14px; opacity: {opacity};";
+    }
+
+    private async Task OpenTaskDetailsDialog(PlannerTaskViewModel task)
+    {
+        var parameters = new DialogParameters
+    {
+        { "PlannerTask", task },
+    };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialogReference = await DialogService.ShowAsync<TaskDetailsDialog>("Detalhes da Tarefa", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            isExpanded = false;
+            RefreshService.RequestRefresh();
+        }
+    }
+
+    private async Task LoadPendingTasks(bool isRefresh = false)
+    {
+        if (IsLoadingMore) return;
+
+        IsLoadingMore = true;
+
+        if (isRefresh)
+        {
+            CurrentPage = 1;
+            PendingTasks.Clear(); // Remove todas as tarefas pendentes antes de recarregar
+        }
+
+        var result = await PlannerTaskApiService.GetPendingTasksAsync(CurrentPage, PageSize);
+
+        if (result.IsSuccess && result.Value?.Tasks.Any() == true)
+        {
+            // Remove tarefas do dia atual antes de atualizar a contagem
+            var filteredTasks = result.Value.Tasks
+                .Where(task => task.StartDateTime == null || task.StartDateTime.Value.Date != DateTime.Today) // Remove tarefas de hoje
+                .ToList();
+
+            TotalPendingTasks = filteredTasks.Count; // Atualiza o total de pendentes
+
+            var newTasks = result.Value.Tasks
+            .Where(task => !PendingTasks.Any(t => t.Id == task.Id)) // Evita duplicatas
+            .Where(task => task.StartDateTime == null || task.StartDateTime.Value.Date != DateTime.Today) // Remove tarefas do dia atual
+            .ToList();
+
+            PendingTasks.AddRange(newTasks); // Evita adicionar duplicatas
+        }
+
+        IsLoadingMore = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadMoreTasks()
+    {
+        if (PendingTasks.Count >= TotalPendingTasks) return;
+
+        CurrentPage++;
+        await LoadPendingTasks();
+    }
+
+    private async Task LoadFutureTasks(bool prioritizeToday = true)
+    {
+        DateTime queryStart;
+        DateTime queryEnd;
+        DateTime displayStart;
+        DateTime displayEnd;
+
+        if (prioritizeToday)
+        {
+            IsViewingToday = true;
+            displayStart = DateTime.Today;
+        }
+        else
+        {
+            IsViewingToday = false;
+            displayStart = new DateTime(CurrentStartDate.Year, CurrentStartDate.Month, 1);
+        }
+
+        // Busca tarefas de 6 meses antes até 6 meses depois
+        queryStart = displayStart.AddMonths(-3);
+        queryEnd = displayStart.AddMonths(6).AddDays(-1);
+
+        // Define o intervalo a ser exibido (3 meses)
+        displayEnd = displayStart.AddMonths(3).AddDays(-1);
+
+        var result = await PlannerTaskApiService.GetPlannerTasksAsync(queryStart, queryEnd);
+
+        if (result.IsSuccess && result.Value?.Any() == true)
+        {
+            FutureTasksByDay.Clear();
+
+            foreach (var task in result.Value)
+            {
+                if (task.StartDateTime.HasValue && task.EndDateTime.HasValue)
+                {
+                    var currentDay = task.StartDateTime.Value.Date;
+                    var endDay = task.EndDateTime.Value.Date;
+
+                    while (currentDay <= endDay)
+                    {
+                        if (!FutureTasksByDay.ContainsKey(currentDay))
+                        {
+                            FutureTasksByDay[currentDay] = new List<PlannerTaskViewModel>();
+                        }
+
+                        FutureTasksByDay[currentDay].Add(task);
+                        currentDay = currentDay.AddDays(1);
+                    }
+                }
+            }
+        }
+        else
+        {
+            FutureTasksByDay.Clear();
+        }
+
+        // **Filtrar para exibir apenas os 3 meses desejados**
+        FutureTasksByDay = FutureTasksByDay
+            .Where(entry => entry.Key >= displayStart && entry.Key <= displayEnd)
+            .ToDictionary(entry => entry.Key, entry => entry.Value);
+
+        CalculateMonthRange(displayStart, displayEnd);
+
+        StateHasChanged();
+    }
+
+    private async Task LoadTodayTasks()
+    {
+        IsViewingToday = true; // Mantém a visualização em "Hoje"
+        CurrentStartDate = DateTime.Today;
+        await LoadFutureTasks(true);
+    }
+
+    private void CalculateMonthRange(DateTime displayStart, DateTime displayEnd)
+    {
+        var culture = new System.Globalization.CultureInfo("pt-BR");
+        var endMonth = displayEnd.ToString("MMMM yyyy", culture);
+
+        if (IsViewingToday)
+        {
+            MonthRange = $"Hoje - {endMonth}";
+        }
+        else
+        {
+            var startMonth = displayStart.ToString("MMMM yyyy", culture);
+            MonthRange = $"{startMonth} - {endMonth}";
+        }
+    }
+
+    private async Task NextMonth()
+    {
+        IsViewingToday = false;
+        CurrentStartDate = CurrentStartDate.AddMonths(1);
+        await LoadFutureTasks(false);
+    }
+
+    private async Task PreviousMonth()
+    {
+        IsViewingToday = false;
+        CurrentStartDate = CurrentStartDate.AddMonths(-1);
+        await LoadFutureTasks(false);
+    }
+
+}

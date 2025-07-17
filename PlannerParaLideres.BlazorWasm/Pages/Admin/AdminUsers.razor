@@ -1,0 +1,259 @@
+﻿@page "/admin"
+@using Microsoft.AspNetCore.Authorization
+@using PlannerParaLideres.BlazorWasm.Components.AdminComponents
+@using PlannerParaLideres.BlazorWasm.Components.AuthComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.AdminServices
+@using PlannerParaLideres.Shared.DTOs.UserDtos
+@layout AdminLayout
+
+@inject IAdminApiService AdminApiService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <MudContainer>
+
+            <!-- Tabela de Administradores -->
+            <MudCard>
+                <MudCardContent>
+                    <MudCard>
+                        <MudCardContent>
+                            <MudText Typo="Typo.h6">Lista de Admins</MudText>
+                        </MudCardContent>
+                    </MudCard>
+                    <MudTable Items="@_admins" Hover="true" Breakpoint="Breakpoint.Sm">
+                        <ToolBarContent>                                                    
+                            <MudButton Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => OpenRegisterUserDialog(true)">
+                                Adicionar Admin
+                            </MudButton>
+                            <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary" OnClick="LoadUsers" />
+
+                        </ToolBarContent>
+                        <HeaderContent>
+                            <MudTh>Nome</MudTh>
+                            <MudTh>Email</MudTh>
+                            <MudTh>Função</MudTh>
+                            <MudTh>Status</MudTh>
+                            <MudTh>Data de Criação</MudTh>
+                            <MudTh>Último Login</MudTh>
+                            <MudTh>Ações</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="admin">
+                            <MudTd DataLabel="Nome">@admin.FirstName @admin.LastName</MudTd>
+                            <MudTd DataLabel="Email">@admin.Email</MudTd>
+                            <MudTd DataLabel="Função">Administrador</MudTd>
+                            <MudTd DataLabel="Status">
+                                @(admin.IsActive ? "Ativo" : "Inativo")
+                            </MudTd>
+                            <MudTd DataLabel="Data de Criação">@admin.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</MudTd>
+                            <MudTd DataLabel="Último Login">@admin.LastLogin?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</MudTd>
+                            <MudTd DataLabel="Ações">
+                                <MudTooltip Delay="800" Text="Editar">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => EditUser(admin,true)" />
+                                </MudTooltip>
+
+                                <MudTooltip Delay="800" Text="Redefinir Senha">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Restore" Color="Color.Warning" OnClick="() => ResetUserPassword(admin.Id)" />
+                                </MudTooltip>
+
+                                <MudTooltip Delay="800" Text="Excluir">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Disabled="@(admin.Role == "Admin")" OnClick="() => DeleteUser(admin.Id)" />
+                                </MudTooltip>
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudCardContent>
+            </MudCard>
+
+            <!-- Tabela de Usuários -->
+            <MudCard Class="mt-5">
+                <MudCardContent>
+                    <MudCard>
+                        <MudCardContent>
+                            <MudText Typo="Typo.h6">Lista de Usuários</MudText>
+                        </MudCardContent>
+                    </MudCard>
+                    <MudTable Items="@_users" Hover="true" Breakpoint="Breakpoint.Sm">
+                        <ToolBarContent>
+                            
+                            <MudButton Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => OpenRegisterUserDialog(false)">
+                                Adicionar Usuário
+                            </MudButton>
+                            <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Primary" OnClick="LoadUsers" />
+                        </ToolBarContent>
+                        <HeaderContent>
+                            <MudTh>Nome</MudTh>
+                            <MudTh>Email</MudTh>
+                            <MudTh>Função</MudTh>
+                            <MudTh>Status</MudTh>
+                            <MudTh>Data de Criação</MudTh>
+                            <MudTh>Último Login</MudTh>
+                            <MudTh>Ações</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="user">
+                            <MudTd DataLabel="Nome">@user.FirstName @user.LastName</MudTd>
+                            <MudTd DataLabel="Email">@user.Email</MudTd>
+                            <MudTd DataLabel="Função">Usuário</MudTd>
+                            <MudTd DataLabel="Status">
+                                @(user.IsActive ? "Ativo" : "Inativo")
+                            </MudTd>
+                            <MudTd DataLabel="Data de Criação">@user.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</MudTd>
+                            <MudTd DataLabel="Último Login">@user.LastLogin?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</MudTd>
+                            <MudTd DataLabel="Ações">
+                                <MudTooltip Delay="800" Text="Editar">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => EditUser(user,false)" />
+                                </MudTooltip>
+
+                                <MudTooltip Delay="800" Text="Redefinir Senha">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Restore" Color="Color.Warning" OnClick="() => ResetUserPassword(user.Id)" />
+                                </MudTooltip>
+
+                                <MudTooltip Delay="800" Text="Excluir">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Disabled="@(user.Role == "Admin")" OnClick="() => DeleteUser(user.Id)" />
+                                </MudTooltip>
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudCardContent>
+            </MudCard>
+
+        </MudContainer>
+    </Authorized>
+    <NotAuthorized>
+        <NotAuthComponent />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<UserViewModel> _users = new();
+    private List<UserViewModel> _admins = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsers();
+    }
+
+    private async Task LoadUsers()
+    {
+        var result = await AdminApiService.GetUsersAsync();
+        if (result.IsSuccess)
+        {
+            var allUsers = result.Value!;
+
+            // Separar admins e usuários comuns
+            _admins = allUsers.Where(u => u.Role == "Admin").ToList();
+            _users = allUsers.Where(u => u.Role != "Admin").ToList();
+
+            StateHasChanged();
+            Snackbar.Add("Lista de usuários atualizada!", Severity.Info);
+        }
+        else
+        {
+            Snackbar.Add("Erro ao carregar usuários.", Severity.Error);
+        }
+    }
+
+    private async Task OpenRegisterUserDialog(bool isAdmin)
+    {
+        var parameters = new DialogParameters
+    {
+        { "RegisterUserModel", new RegisterUserInputModel(){IsAdmin = isAdmin}}
+    };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<RegisterDialog>(isAdmin ? "Adicionar Administrador" : "Adicionar Usuário", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            await LoadUsers(); 
+        }
+    }
+
+    private async Task EditUser(UserViewModel user, bool isAdmin)
+    {
+        var parameters = new DialogParameters
+        {
+            { "UserModel", new AdminUpdateUserModel
+                {
+                    Id = user.Id,
+                    FirstName = user.FirstName,
+                    LastName = user.LastName,
+                    Email = user.Email,
+                    Role = user.Role,
+                    IsActive = user.IsActive,
+                }
+            }
+        };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<UserEditDialog>(isAdmin ? "Editar Administrador" : "Editar Usuário", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            await LoadUsers(); // Atualiza a lista de usuários após edição
+        }
+    }
+
+    private async Task ConfirmAction(string title, string message, Func<Task> action)
+    {
+        var parameters = new DialogParameters
+    {
+        { "Title", title },
+        { "Message", message }
+    };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmação", parameters, options);
+        var result = await dialog.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            await action();
+        }
+    }
+
+    private async Task DeleteUser(string userId)
+    {
+        await ConfirmAction(
+            "Excluir Usuário",
+            "Tem certeza que deseja excluir este usuário? Essa ação não pode ser desfeita.",
+            async () =>
+            {
+                var result = await AdminApiService.DeleteUserAsync(userId);
+                if (result.IsSuccess)
+                {
+                    await LoadUsers();
+                    Snackbar.Add("Usuário removido com sucesso!", Severity.Success);
+                }
+                else
+                {
+                    Snackbar.Add($"Erro ao remover usuário: {result.Error}", Severity.Error);
+                }
+            });
+    }
+
+    private async Task ResetUserPassword(string userId)
+    {
+        await ConfirmAction(
+            "Redefinir Senha",
+            "Tem certeza que deseja redefinir a senha deste usuário?",
+            async () =>
+            {
+                var result = await AdminApiService.ResetUserPasswordAsync(userId);
+                if (result.IsSuccess)
+                {
+                    Snackbar.Add("Senha redefinida", Severity.Success);
+                }
+                else
+                {
+                    Snackbar.Add("Erro ao redefinir senha.", Severity.Error);
+                }
+            });
+    }
+}

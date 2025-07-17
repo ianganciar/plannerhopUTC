@@ -1,0 +1,239 @@
+﻿@using PlannerParaLideres.BlazorWasm.Components.AdminComponents
+@using PlannerParaLideres.BlazorWasm.Components.PlannerTasksComponents
+@using PlannerParaLideres.BlazorWasm.Components.YearFocusComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.YearFocusServices
+@using PlannerParaLideres.Shared.DTOs.YearFocusDtos
+@using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos
+@using PlannerParaLideres.Shared.Validators.YearFocusValidators
+
+@inject IDialogService DialogService
+@inject IYearFocusApiService YearFocusApiService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <!-- Cabeçalho -->
+    <TitleContent>
+        <MudGrid Class="d-flex justify-end align-center" Style="margin-top: 5px; margin-right: 10px;">
+            <MudIconButton Icon="@Icons.Material.Filled.HelpOutline"
+                           Color="Color.Primary"
+                           Size="Size.Small"
+                           OnClick="OpenHelpDialog" />
+
+            @if (!IsNew)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                               Color="Color.Default"
+                               OnClick="HandleDeleteFocus"
+                               Style="margin-left: 8px;" />
+            }
+
+            <MudIconButton Icon="@Icons.Material.Filled.Close"
+                           Color="Color.Default"
+                           OnClick="CloseDialog"
+                           Size="Size.Medium" />
+        </MudGrid>
+    </TitleContent>
+
+    <!-- Conteúdo -->
+    <DialogContent>
+        <MudForm @ref="_form" Model="@Focus" Validation="@(validator.ValidateValue)" ValidationDelay="300">
+
+            <!-- Título do Foco -->
+            <MudGrid Class="mb-4 d-flex align-center">
+                <MudItem xs="1" Class="d-flex align-center">
+                    <MudIcon Icon="@Icons.Material.Filled.MyLocation" Size="Size.Small" Color="Color.Info" />
+                </MudItem>
+                <MudItem xs="10">
+                    @if (IsEditMode)
+                    {
+                        <MudTextField @bind-Value="Focus.Title"
+                                      Immediate="true"
+                                      Required="true"
+                                      For="@(() => Focus.Title)" />
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.h6" Style="white-space: normal; word-wrap: break-word;">
+                            @Focus.Title
+                        </MudText>
+                    }
+                </MudItem>
+            </MudGrid>
+
+            <!-- Ano de Referência -->
+            <MudGrid>
+                <MudItem xs="1" Class="d-flex align-center">
+                    <MudIcon Icon="@Icons.Material.Filled.DateRange" Size="Size.Small" />
+                </MudItem>
+                <MudItem xs="10">
+                    <MudText Typo="Typo.body2">@Focus.ReferenceYear</MudText>
+                </MudItem>
+            </MudGrid>
+
+            <!-- Lista de Tarefas Relacionadas -->
+            @if (!IsEditMode)
+            {
+                <MudGrid Class="mt-2">
+                    <MudItem xs="12">
+                        <MudButton Variant="MudBlazor.Variant.Text" Size="Size.Small" Color="Color.Primary" OnClick="OpenTaskListDialog">
+                            Tarefas Relacionadas
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            }
+
+        </MudForm>
+    </DialogContent>
+
+    <!-- Botões de Ação -->
+    <DialogActions>
+        @if (!IsNew && !IsEditMode)
+        {
+            <MudButton Color="Color.Default" OnClick="EnterEditMode" Size="Size.Medium">Editar</MudButton>
+        }
+
+        @if (IsEditMode)
+        {
+            <MudButton Color="Color.Primary" OnClick="HandleSaveFocus">Salvar</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public YearFocusInputModel Focus { get; set; } = default!;
+    [Parameter] public List<PlannerTaskViewModel> Tasks { get; set; } = default!;
+    [Parameter] public Guid? YearFocusId { get; set; }
+    [Parameter] public bool IsNew { get; set; } = false;
+
+    private bool _actionExecuted = false;
+    private MudForm _form = new();
+    private YearFocusInputModelValidator validator = new();
+    private bool IsEditMode = false;
+
+    protected override void OnInitialized()
+    {
+        if (IsNew)
+            IsEditMode = true;
+    }
+
+    private void EnterEditMode()
+    {
+        IsEditMode = true;
+    }
+
+    private async Task OpenTaskListDialog()
+    {
+        var parameters = new DialogParameters
+        {
+            { "Tasks", Tasks },
+            { "OnTaskUpdated", EventCallback.Factory.Create(this, LoadTasksAsync) },
+            { "YearFocusId", YearFocusId }
+        };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<TaskListDialog>("", parameters, options);
+    }
+
+    private async Task LoadTasksAsync()
+    {
+        _actionExecuted = true;
+
+        if (YearFocusId is null)
+            return;
+
+        var result = await YearFocusApiService.GetYearFocusByIdAsync(YearFocusId.Value);
+        if (result.IsSuccess && result.Value is not null)
+        {
+            Tasks = result.Value.PlannerTasks;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleSaveFocus()
+    {
+        _actionExecuted = true;
+        await _form.Validate();
+
+        if (_form.IsValid)
+        {
+            if (IsNew)
+            {
+                var result = await YearFocusApiService.CreateYearFocusAsync(Focus);
+                if (result.IsSuccess)
+                    CloseDialog();
+                else
+                    Snackbar.Add($"Erro ao adicionar Foco do Ano: {result.Error}", Severity.Error);
+            }
+            else
+            {
+                var updateFocus = new YearFocusInputModel
+                    {
+                        Title = Focus.Title,
+                        ReferenceYear = Focus.ReferenceYear
+                    };
+
+                var result = await YearFocusApiService.UpdateYearFocusAsync(YearFocusId!.Value, updateFocus);
+                if (result.IsSuccess)
+                    CloseDialog();
+                else
+                    Snackbar.Add($"Erro ao atualizar Foco do Ano: {result.Error}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task HandleDeleteFocus()
+    {
+        _actionExecuted = true;
+
+        await ConfirmAction(
+            "Excluir",
+            "Tem certeza que deseja excluir? Essa ação não pode ser desfeita.",
+            async () =>
+            {
+                var result = await YearFocusApiService.DeleteYearFocusAsync(YearFocusId!.Value);
+                if (result.IsSuccess)
+                    CloseDialog();
+                else
+                    Snackbar.Add("Erro ao excluir o foco do ano.", Severity.Error);
+            });
+    }
+
+    private async Task ConfirmAction(string title, string message, Func<Task> action)
+    {
+        var parameters = new DialogParameters
+        {
+            { "Title", title },
+            { "Message", message }
+        };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmação", parameters, options);
+        var result = await dialog.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            await action();
+        }
+    }
+
+    private void CloseDialog()
+    {
+        if (_actionExecuted)
+            MudDialog.Close();
+        else
+            MudDialog.Cancel();
+    }
+
+    private async Task OpenHelpDialog()
+    {
+        var options = new MudBlazor.DialogOptions
+            {
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true,
+                CloseButton = true
+            };
+
+        await DialogService.ShowAsync<YearFocusHelpDialog>("", options);
+    }
+}

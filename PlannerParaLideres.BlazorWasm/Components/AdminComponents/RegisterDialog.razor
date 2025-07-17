@@ -1,0 +1,84 @@
+﻿@using PlannerParaLideres.BlazorWasm.Services.ApiServices.AdminServices
+@using PlannerParaLideres.BlazorWasm.Services.AuthServices
+@using PlannerParaLideres.Shared.DTOs.UserDtos
+@using PlannerParaLideres.Shared.Validators.UserValidators
+@using FluentValidation
+
+@inject IAdminApiService AdminApiService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+
+        <MudForm Spacing="2" @ref="form" Model="@RegisterUserModel" Validation="@(registerUserInputModelValidator.ValidateValue)" ValidationDelay="0">
+
+            <MudTextField @bind-Value="RegisterUserModel.FirstName"
+                          Label="Nome"
+                          For="@(() => RegisterUserModel.FirstName)"
+                          Immediate="true"
+                          Disabled="@isLoading" />
+
+            <MudTextField @bind-Value="RegisterUserModel.LastName"
+                          Label="Sobrenome"
+                          For="@(() => RegisterUserModel.LastName)"
+                          Immediate="true"
+                          Disabled="@isLoading" />
+
+            <MudTextField @bind-Value="RegisterUserModel.Email"
+                          Label="E-mail"
+                          For="@(() => RegisterUserModel.Email)"
+                          Immediate="true"
+                          Disabled="@isLoading" />
+        </MudForm>
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton Color="Color.Primary" Disabled="@isLoading" OnClick="@(async () => await HandleRegister())">
+            Criar Conta
+        </MudButton>
+        <MudButton OnClick="Cancel">
+            Cancelar
+        </MudButton>
+
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public RegisterUserInputModel RegisterUserModel { get; set; } = new();
+
+    private RegisterUserInputModelValidator registerUserInputModelValidator = new();
+
+    private MudForm form = new();
+
+    private bool isLoading = false;
+
+    private async Task HandleRegister()
+    {
+        isLoading = true;
+
+        await form.Validate();
+
+        if (form.IsValid)
+        {
+            var result = await AdminApiService.RegisterAsync(RegisterUserModel);
+
+            if (result.IsSuccess)
+            {
+                Snackbar.Add("Usuário criado com sucesso!", MudBlazor.Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+        }
+        else
+        {
+            Snackbar.Add("Por favor, corrija os erros no formulário.", MudBlazor.Severity.Warning);
+        }
+
+        isLoading = false;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

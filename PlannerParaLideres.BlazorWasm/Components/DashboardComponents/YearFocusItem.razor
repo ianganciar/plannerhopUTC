@@ -1,0 +1,38 @@
+﻿@using PlannerParaLideres.BlazorWasm.Components.YearFocusComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.YearFocusServices
+@using PlannerParaLideres.Shared.DTOs.YearFocusDtos
+@inject IDialogService DialogService
+@inject IYearFocusApiService YearFocusApiService
+@inject ISnackbar Snackbar
+
+<MudListItem T="YearFocusViewModel" OnClick="@(() => OpenYearFocusDialog(YearFocus))" Style="@GetFocusItemStyle()">
+    <MudText Typo="Typo.body1"
+             Class="ms-4"
+             Style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">
+        @YearFocus.Title
+    </MudText>
+</MudListItem>
+
+@code {
+    [Parameter] public YearFocusViewModel YearFocus { get; set; } = default!;
+    [Parameter] public EventCallback OnFocusUpdated { get; set; }
+
+    private async Task OpenYearFocusDialog(YearFocusViewModel Yearfocus)
+    {
+        var parameters = new DialogParameters
+        {
+            { "Focus", new YearFocusInputModel { Title = Yearfocus.Title, ReferenceYear = Yearfocus.ReferenceYear } },
+            { "Tasks", YearFocus.PlannerTasks },
+            { "YearFocusId", Yearfocus.Id }
+        };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<YearFocusDialog>("", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        await OnFocusUpdated.InvokeAsync(); // Atualiza a lista após edição/exclusão
+    }
+
+    private string GetFocusItemStyle() => "background-color: #4285F4; color: white; padding: 4px 8px; border-radius: 4px; margin-bottom: 4px;";
+}

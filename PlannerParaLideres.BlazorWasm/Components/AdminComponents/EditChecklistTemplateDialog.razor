@@ -1,0 +1,44 @@
+﻿@using PlannerParaLideres.BlazorWasm.Services.ApiServices.LeaderMonthlyChecklist
+@using PlannerParaLideres.Shared.DTOs.LeaderMonthlyChecklistDtos
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.h6">Editar Checklist</MudText>
+
+        <MudTextField Label="Título"
+                      @bind-Value="Input.Title"
+                      Required="true"
+                      Variant="MudBlazor.Variant.Outlined"
+                      Class="mt-3" />
+
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton OnClick="Salvar" Color="Color.Primary">Salvar</MudButton>
+        <MudButton OnClick="() => MudDialog.Cancel()" Color="Color.Default">Cancelar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public Guid TemplateId { get; set; }
+    [Parameter] public UpdateChecklistItemInputModel Input { get; set; } = new();
+    [CascadingParameter] public MudDialogInstance MudDialog { get; set; } = default!;
+
+
+    [Inject] public ILeaderMonthlyChecklistTemplateApiService ChecklistService { get; set; } = default!;
+    [Inject] public ISnackbar Snackbar { get; set; } = default!;
+
+    private async Task Salvar()
+    {
+        var result = await ChecklistService.UpdateTemplateAsync(TemplateId, Input);
+        if (result.IsSuccess)
+        {
+            Snackbar.Add("Checklist atualizado com sucesso!", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        else
+        {
+            Snackbar.Add($"Erro ao atualizar checklist: {result.Error}", Severity.Error);
+        }
+    }
+}

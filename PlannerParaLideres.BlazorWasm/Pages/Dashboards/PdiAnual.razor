@@ -1,0 +1,159 @@
+﻿@page "/pdi-anual"
+@using PlannerParaLideres.BlazorWasm.Components.AuthComponents
+@using PlannerParaLideres.BlazorWasm.Components.DashboardComponents
+@using PlannerParaLideres.Shared.DTOs.YearFocusDtos
+@using PlannerParaLideres.BlazorWasm.Components.YearFocusComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.YearFocusServices
+@inject IYearFocusApiService YearFocusApiService
+@inject IDialogService DialogService
+
+<AuthorizeView>
+    <Authorized>
+
+        @if (isLoading)
+        {
+            <MudCard>
+                <MudCardHeader>
+                    <MudCardContent>
+                        <MudGrid Class="mt-4" Justify="Justify.SpaceBetween">
+                            <MudSkeleton Height="30px" SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Width="30%" />
+                            <MudSkeleton Height="30px" SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Width="40%" />
+                        </MudGrid>
+                    </MudCardContent>
+                </MudCardHeader>
+                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Style="height: calc(100vh - 180px); width: 100%;" />
+            </MudCard>
+        }
+
+        else
+        {
+            <MudPaper Class="pt-2" Style="height: calc(100vh - 100px);">
+
+
+                <MudGrid Class="ps-2 mb-2" Justify="Justify.FlexStart" AlignItems="AlignItems.Center">
+                    <MudItem>
+                        <MudGrid>
+
+                            <MudItem Class="d-flex gap-1">
+                                <MudButton Variant="MudBlazor.Variant.Text"
+                                Color="Color.Inherit"
+                                Size="Size.Small"
+                                OnClick="PreviousYear"
+                                Style="min-width: 36px; width: 36px; height: 36px; border-radius: 50%;">
+                                    <MudIcon Icon="@Icons.Material.Filled.ChevronLeft" />
+                                </MudButton>
+                                <MudButton Variant="MudBlazor.Variant.Text"
+                                Color="Color.Inherit"
+                                Size="Size.Small"
+                                OnClick="NextYear"
+                                Style="min-width: 36px; width: 36px; height: 36px; border-radius: 50%;">
+                                    <MudIcon Icon="@Icons.Material.Filled.ChevronRight" />
+                                </MudButton>
+                            </MudItem>
+                        </MudGrid>
+                    </MudItem>
+
+                    <MudItem>
+                        <MudText Typo="Typo.h5" Style="font-weight: 700;">@YearReference</MudText>
+                    </MudItem>
+
+                    <MudItem>
+                        <MudText Typo="Typo.h5" Style="font-weight: 600;">Construção de Metas e PDI Anual</MudText>
+                    </MudItem>
+                    <MudSpacer />
+                    <MudItem>
+                        @if (YearReference >= DateTime.Today.Year)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Add"
+                            Color="Color.Primary"
+                            OnClick="OpenCreateYearFocusDialog" />
+                        }
+                    </MudItem>
+
+                </MudGrid>
+
+                <MudCard Class="mx-2" Style="height: calc(100vh - 170px); display: flex; flex-direction: column;">
+
+                    <MudCardContent Class="flex-grow-1" Style="overflow-y: auto;">
+                        @if (AnnualFocusList.Any())
+                        {
+                            <MudList T="YearFocusViewModel">
+                                @foreach (var focus in AnnualFocusList)
+                                {
+                                    <YearFocusItem YearFocus="@focus" OnFocusUpdated="LoadYearFocuses" />
+                                }
+                            </MudList>
+                        }
+                        else
+                        {
+                            <MudText Class="p-2" Typo="Typo.body2">Nenhum PDI Anual cadastrado.</MudText>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            </MudPaper>
+
+        }
+
+
+    </Authorized>
+    <NotAuthorized>
+        <NotAuthComponent />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private bool isLoading = true;
+
+
+    private List<YearFocusViewModel> AnnualFocusList = new();
+    private int YearReference = DateTime.Today.Year;
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+
+        await LoadYearFocuses();
+
+        isLoading = false;
+    }
+
+    private async Task LoadYearFocuses()
+    {
+        var result = await YearFocusApiService.GetYearFocusesAsync(YearReference);
+
+        if (result.IsSuccess && result.Value is not null)
+            AnnualFocusList = result.Value;
+        else
+            AnnualFocusList.Clear();
+    }
+
+    private async Task OpenCreateYearFocusDialog()
+    {
+        var parameters = new DialogParameters
+        {
+            { "Focus", new YearFocusInputModel { Title = "", ReferenceYear = YearReference } },
+            { "IsNew", true }
+        };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<YearFocusDialog>("Criar PDI Anual", parameters, options);
+
+        var result = await dialog.Result;
+        if (!result.Canceled)
+        {
+            await LoadYearFocuses();
+        }
+    }
+
+    private async Task PreviousYear()
+    {
+        YearReference--;
+        await LoadYearFocuses();
+    }
+
+    private async Task NextYear()
+    {
+        YearReference++;
+        await LoadYearFocuses();
+    }
+}

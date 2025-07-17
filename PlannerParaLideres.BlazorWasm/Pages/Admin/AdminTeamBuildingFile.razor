@@ -1,0 +1,306 @@
+﻿@page "/admin/team-building"
+@layout AdminLayout
+@using PlannerParaLideres.BlazorWasm.Components.AuthComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.TeamBuildingFileServices
+@using PlannerParaLideres.Shared.DTOs.TeamBuildingFileDtos
+@inject ITeamBuildingFileApiService FileService
+@inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+@inject IDialogService DialogService
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+
+        <MudTabs Rounded="true" Centered="true">
+
+            <MudTabPanel Text="Enviar Arquivo">
+                <MudStack>
+
+                    <MudTextField Label="Título"
+                    Variant="MudBlazor.Variant.Outlined"
+                    @bind-Value="_inputModel.Title"
+                    Class="mt-4"
+                    Required="true" />
+
+                    <MudDatePicker @bind-Date="_selectedYear"
+                    Label="Ano"
+                    OpenTo="OpenTo.Year"
+                    DateFormat="yyyy"
+                    ShowToolbar="false"
+                    Class="mb-2"
+                    FixMonth="1"
+                    FixDay="1"
+                    Variant="MudBlazor.Variant.Outlined"
+                    Adornment="Adornment.None" />
+
+                    <MudSelect @bind-Value="_selectedMonth"
+                    Label="Mês de Referência"
+                    Variant="MudBlazor.Variant.Outlined"
+                    Required="true"
+                    Class="mt-2">
+                        @foreach (var month in _months)
+                        {
+                            <MudSelectItem Value="@month.Value">@month.Label</MudSelectItem>
+                        }
+                    </MudSelect>
+
+                    <MudFileUpload T="IReadOnlyList<IBrowserFile>"
+                    @ref="_fileUpload"
+                    OnFilesChanged="OnInputFileChanged"
+                    AppendMultipleFiles="false"
+                    AcceptedFormats="application/pdf"
+                    Hidden="false"
+                    InputClass="absolute mud-width-full mud-height-full overflow-hidden z-10"
+                    InputStyle="opacity:0"
+                    tabindex="-1"
+                    Disabled="@isUploading"
+                    @ondrop="@ClearDragClass"
+                    @ondragenter="@SetDragClass"
+                    @ondragleave="@ClearDragClass"
+                    @ondragend="@ClearDragClass">
+
+                        <ActivatorContent>
+                            <MudPaper Height="250px"
+                            Outlined="true"
+                            Class="@($"{_dragClass} d-flex flex-column justify-center align-center")"
+                            OnClick="@OpenFilePickerAsync">
+                                <MudIcon Icon="@Icons.Material.Filled.UploadFile" Size="Size.Large" Class="mt-4" />
+                                <MudText Typo="Typo.h6" Align="Align.Center">Clique ou arraste um PDF aqui</MudText>
+
+                                @if (_fileName != null)
+                                {
+                                    <MudChip T="string" Color="Color.Dark" Text="@_fileName" Class="mt-2" />
+                                }
+                            </MudPaper>
+                        </ActivatorContent>
+                    </MudFileUpload>
+
+                    <MudToolBar Gutters="false" Class="relative d-flex justify-end gap-4 mt-4">
+                        <MudButton Color="Color.Primary"
+                        Disabled="@(_selectedFile is null || string.IsNullOrWhiteSpace(_inputModel.Title) || _selectedMonth == 0 || isUploading)"
+                        OnClick="UploadAsync"
+                        Variant="MudBlazor.Variant.Filled">
+                            @if (isUploading)
+                            {
+                                <MudProgressCircular Indeterminate Size="Size.Small" Color="Color.Primary" Class="mr-2" />
+                            }
+                            Enviar
+                        </MudButton>
+                        <MudButton Color="Color.Error"
+                        Disabled="@(_selectedFile is null || isUploading)"
+                        OnClick="ClearAsync"
+                        Variant="MudBlazor.Variant.Filled">
+                            Limpar
+                        </MudButton>
+                    </MudToolBar>
+                </MudStack>
+            </MudTabPanel>
+
+            <MudTabPanel Text="Buscar Arquivos">
+                <MudStack Class="mt-4">
+
+                    <MudDatePicker @bind-Date="_searchYear"
+                    Label="Ano"
+                    OpenTo="OpenTo.Year"
+                    DateFormat="yyyy"
+                    ShowToolbar="false"
+                    FixMonth="1"
+                    FixDay="1"
+                    Variant="MudBlazor.Variant.Outlined"
+                    Adornment="Adornment.None" />
+
+                    <MudSelect T="int" @bind-Value="_searchMonth" Label="Selecione o mês" Variant="MudBlazor.Variant.Outlined" Dense="true">
+                        @foreach (var month in _months)
+                        {
+                            <MudSelectItem Value="@month.Value">@month.Label</MudSelectItem>
+                        }
+                    </MudSelect>
+
+                    <MudButton Variant="MudBlazor.Variant.Filled" Color="Color.Primary" OnClick="LoadFilesAsync" Disabled="_isLoading || _searchMonth == 0">
+                        Buscar Arquivos
+                    </MudButton>
+
+                    @if (_isLoading)
+                    {
+                        <MudProgressCircular Indeterminate Color="Color.Primary" Class="mt-4" />
+                    }
+                    else if (_files?.Any() == true)
+                    {
+                        <MudGrid Class="mt-4">
+                            @foreach (var file in _files)
+                            {
+                                <MudItem xs="12" sm="6">
+                                    <MudCard Elevation="3">
+                                        <MudCardContent>
+                                            <MudText Typo="Typo.subtitle1" Class="mb-1">@file.Title</MudText>
+                                            <MudText Typo="Typo.caption">Referência: @file.ReferenceDate.ToString("MMMM yyyy")</MudText>
+                                        </MudCardContent>
+                                        <MudCardActions Class="d-flex justify-between">
+                                            <MudButton Href="@file.FileUrl"
+                                            Target="_blank"
+                                            StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                                            Color="Color.Primary"
+                                            Variant="MudBlazor.Variant.Filled">
+                                                Visualizar PDF
+                                            </MudButton>
+                                            <MudButton OnClick="() => ConfirmarExclusao(file.Id)"
+                                            StartIcon="@Icons.Material.Filled.Delete"
+                                            Color="Color.Error"
+                                            Variant="MudBlazor.Variant.Filled">
+                                                Excluir
+                                            </MudButton>
+                                        </MudCardActions>
+                                    </MudCard>
+                                </MudItem>
+                            }
+                        </MudGrid>
+                    }
+                    else if (_files != null)
+                    {
+                        <MudText Class="mt-4">Nenhum arquivo encontrado para o mês selecionado.</MudText>
+                    }
+
+                </MudStack>
+            </MudTabPanel>
+
+        </MudTabs>
+
+
+    </Authorized>
+    <NotAuthorized>
+        <NotAuthComponent />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private TeamBuildingFileUploadModel _inputModel = new();
+    private MudFileUpload<IReadOnlyList<IBrowserFile>>? _fileUpload;
+    private IBrowserFile? _selectedFile;
+    private string? _fileName;
+    private bool isUploading = false;
+
+    private readonly List<(int Value, string Label)> _months = Enumerable.Range(1, 12)
+        .Select(i => (i, new DateTime(1, i, 1).ToString("MMMM")))
+        .ToList();
+
+    private int _selectedMonth = DateTime.Now.Month;
+
+    private DateTime? _selectedYear = DateTime.Now;
+
+
+    private List<TeamBuildingFileViewModel>? _files;
+    private bool _isLoading = false;
+
+    private int _searchMonth = DateTime.Now.Month;
+    private DateTime? _searchYear = DateTime.Now;
+
+    private async Task LoadFilesAsync()
+    {
+        _isLoading = true;
+        _files = null;
+
+        var referenceDate = new DateTime(_searchYear!.Value.Year, _searchMonth, 1);
+        var result = await FileService.GetFilesByMonthAsync(referenceDate);
+
+        if (result.IsSuccess)
+        {
+            _files = result.Value;
+        }
+        else
+        {
+            Snackbar.Add(result.Error ?? "Erro ao buscar arquivos.", Severity.Error);
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task ConfirmarExclusao(Guid id)
+    {
+        var confirmed = await DialogService.ShowMessageBox(
+            "Confirmar Exclusão",
+            "Tem certeza que deseja excluir este arquivo?",
+            yesText: "Excluir", cancelText: "Cancelar");
+
+        if (confirmed == true)
+            await ExcluirArquivoAsync(id);
+    }
+
+    private async Task ExcluirArquivoAsync(Guid id)
+    {
+        var result = await FileService.DeleteFileAsync(id);
+        if (result.IsSuccess)
+        {
+            _files?.RemoveAll(f => f.Id == id);
+            Snackbar.Add("Arquivo excluído com sucesso.", Severity.Success);
+        }
+        else
+        {
+            Snackbar.Add(result.Error ?? "Erro ao excluir arquivo.", Severity.Error);
+        }
+    }
+
+    private void OnInputFileChanged(InputFileChangeEventArgs e)
+    {
+        ClearDragClass();
+        var file = e.File;
+
+        if (file is null || file.ContentType != "application/pdf")
+        {
+            Snackbar.Add("Por favor, selecione um arquivo PDF.", Severity.Error);
+            return;
+        }
+
+        if (file.Size > 10 * 1024 * 1024)
+        {
+            Snackbar.Add("O arquivo excede o limite de 10 MB.", Severity.Error);
+            return;
+        }
+
+        _selectedFile = file;
+        _inputModel.File = _selectedFile;
+        _fileName = file.Name;
+    }
+
+    private async Task UploadAsync()
+    {
+        isUploading = true;
+
+        _inputModel.ReferenceDate = new DateTime(_selectedYear!.Value.Year, _selectedMonth, 1);
+        var result = await FileService.UploadFileAsync(_inputModel);
+
+        if (result.IsSuccess)
+        {
+            Snackbar.Add("Arquivo enviado com sucesso!", Severity.Success);
+            await ClearAsync(); // ✅ Limpa os campos após envio
+        }
+        else
+        {
+            Snackbar.Add($"Erro ao enviar o arquivo: {result.Error}", Severity.Error);
+        }
+
+        isUploading = false;
+        await ClearAsync();
+    }
+
+
+    private Task OpenFilePickerAsync() => _fileUpload?.OpenFilePickerAsync() ?? Task.CompletedTask;
+
+    private async Task ClearAsync()
+    {
+        _inputModel = new();
+        _selectedFile = null;
+        _fileName = null;
+        _selectedMonth = DateTime.Now.Month;
+        _selectedYear = DateTime.Now;
+        await (_fileUpload?.ClearAsync() ?? Task.CompletedTask);
+        ClearDragClass();
+    }
+
+    private const string DefaultDragClass = "relative rounded-lg border-2 border-dashed pa-4 mt-4 mud-width-full mud-height-full";
+    private string _dragClass = DefaultDragClass;
+
+    private void SetDragClass() => _dragClass = $"{DefaultDragClass} mud-border-primary";
+    private void ClearDragClass() => _dragClass = DefaultDragClass;
+    
+
+}

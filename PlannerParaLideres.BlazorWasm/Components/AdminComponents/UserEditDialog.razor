@@ -1,0 +1,80 @@
+﻿@using PlannerParaLideres.BlazorWasm.Services.ApiServices.AdminServices
+@using PlannerParaLideres.Shared.DTOs.UserDtos
+@inject IAdminApiService AdminApiService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudDialog>
+    <DialogContent>
+        <MudForm Spacing="2">
+
+            <MudTextField Label="Nome" @bind-Value="UserModel.FirstName" />
+            <MudTextField Label="Sobrenome" @bind-Value="UserModel.LastName" />
+            <MudTextField Label="Email" @bind-Value="UserModel.Email" Required="true" Culture="System.Globalization.CultureInfo.CurrentCulture" />
+
+            <MudSelect Label="Função" @bind-Value="UserModel.Role">
+                <MudSelectItem Value="@("Admin")">Administrador</MudSelectItem>
+                <MudSelectItem Value="@("User")">Usuário</MudSelectItem>
+            </MudSelect>
+
+            <MudSelect Label="Status" @bind-Value="UserModel.IsActive">
+                <MudSelectItem Value="@(true)">Ativo</MudSelectItem>
+                <MudSelectItem Value="@(false)">Inativo</MudSelectItem>
+            </MudSelect>
+
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="SaveUser" Color="Color.Primary">Salvar</MudButton>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public AdminUpdateUserModel UserModel { get; set; } = new();
+
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = default!;
+
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveUser()
+    {
+        await ConfirmAction(
+            "Salvar Alterações",
+            "Tem certeza que deseja salvar as alterações deste usuário?",
+            async () =>
+            {
+                var result = await AdminApiService.UpdateUserUserAsync(UserModel.Id, UserModel);
+                if (result.IsSuccess)
+                {
+                    Snackbar.Add("Usuário atualizado!", Severity.Success);
+                    MudDialog.Close();
+                }
+                else
+                {
+                    Snackbar.Add($"Erro ao atualizar usuário: {result.Error}", Severity.Error);
+                }
+            });
+    }
+
+    private async Task ConfirmAction(string title, string message, Func<Task> action)
+    {
+        var parameters = new DialogParameters
+    {
+        { "Title", title },
+        { "Message", message }
+    };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmação", parameters, options);
+        var result = await dialog.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            await action();
+        }
+    }
+}

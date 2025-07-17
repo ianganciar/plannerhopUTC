@@ -1,0 +1,265 @@
+﻿@page "/checklist"
+@using PlannerParaLideres.BlazorWasm.Components.AuthComponents
+@using PlannerParaLideres.BlazorWasm.Components.ChecklistComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.LeaderMonthlyChecklist
+@using PlannerParaLideres.Shared.DTOs.LeaderMonthlyChecklistDtos
+@inject ILeaderMonthlyChecklistApiService ChecklistApiService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<AuthorizeView>
+    <Authorized>
+
+<MudContainer>
+    <MudCard>
+        <MudCardContent>
+
+            <MudGrid Class="mb-4">
+                <MudItem xs="7" sm="6">
+                    <MudText Typo="Typo.h5">Check-list do Líder </MudText>
+                </MudItem>
+                <MudItem xs="5" sm="6" class="d-flex justify-end">
+                    <MudButton Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog">
+                        Adicionar Item
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+
+            <MudGrid Class="ps-2 mb-2" Justify="Justify.FlexStart">
+                <MudItem>
+                    <MudGrid>
+                        <!-- Botões para mudar de mês -->
+                        <MudItem Class="d-flex gap-1">
+                            <MudButton Variant="MudBlazor.Variant.Text"
+                            Color="Color.Inherit"
+                            OnClick="PreviousMonth"
+                            Size="Size.Small"
+                            Style="min-width: 36px; width: 36px; height: 36px; border-radius: 50%;">
+                                <MudIcon Icon="@Icons.Material.Filled.ChevronLeft" />
+                            </MudButton>
+
+                            <MudButton Variant="MudBlazor.Variant.Text"
+                            Color="Color.Inherit"
+                            OnClick="NextMonth"
+                            Size="Size.Small"
+                            Style="min-width: 36px; width: 36px; height: 36px; border-radius: 50%;">
+                                <MudIcon Icon="@Icons.Material.Filled.ChevronRight" />
+                            </MudButton>
+                        </MudItem>
+
+                        <!-- Botão "Hoje" para voltar ao mês atual -->
+                        <MudItem>
+                            <MudButton Class="ms-1" Variant="MudBlazor.Variant.Text" Color="Color.Inherit" OnClick="SetCurrentMonth">
+                                <MudText Style="font-weight: 400;" Typo="Typo.subtitle2">Hoje</MudText>
+                            </MudButton>
+                        </MudItem>
+                    </MudGrid>
+                </MudItem>
+
+                <!-- Exibição do mês atual -->
+                <MudItem>
+                    <MudText Style="font-weight: 700;" Typo="Typo.h5" Color="Color.Inherit">
+                        @SelectedMonthDisplay
+                    </MudText>
+                </MudItem>
+            </MudGrid>
+
+        </MudCardContent>
+    </MudCard>
+
+    <!-- Itens Pendentes -->
+    @if (PendingItems.Any())
+    {
+        <MudCard Class="mt-3">
+            <MudCardContent>
+                <MudSimpleTable Dense="true" Hover="true">
+                    <tbody>
+                        @foreach (var item in PendingItems)
+                        {
+                            <tr>
+                                <td style="width: 1%; white-space: nowrap;">
+                                    <MudIconButton Icon="@Icons.Material.Filled.RadioButtonUnchecked"
+                                                   Color="Color.Default"
+                                                   OnClick="() => ToggleCompletion(item)" />
+                                </td>
+                                <td style="width: 100%; text-align: start;">@item.Title</td>
+                                @if (!item.IsPredefined)
+                                {
+                                    <td style="width: 1%; white-space: nowrap;">
+                                        <MudTooltip Text="Remover">
+                                            <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                                           OnClick="() => DeleteItem(item.Id)" />
+                                        </MudTooltip>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudCardContent>
+        </MudCard>
+    }
+
+    <!-- Itens Concluídos (Só aparece se existir) -->
+    @if (CompletedItems.Any())
+    {
+        <MudExpansionPanels Class="mt-3">
+            <MudExpansionPanel HideIcon="true" @bind-Expanded="@isExpanded">
+                <TitleContent>
+                    <div class="d-flex align-items-center mt-2">
+                        <MudText Class="ml-2">Concluídos</MudText>
+                        <MudIcon Icon="@(isExpanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                 Class="ml-auto" />
+                    </div>
+                </TitleContent>
+
+                <ChildContent>
+                    <MudCard Elevation="0">
+                        <MudCardContent>
+                            <MudSimpleTable Dense="true" Hover="true">
+                                <tbody>
+                                    @foreach (var item in CompletedItems)
+                                    {
+                                        <tr>
+                                            <td style="width: 1%; white-space: nowrap;">
+                                                <MudIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                                                               Color="Color.Primary"
+                                                               OnClick="() => ToggleCompletion(item)" />
+                                            </td>
+                                            <td style="width: 100%; text-align: start; text-decoration: line-through;">
+                                                @item.Title
+                                            </td>
+                                            @if (!item.IsPredefined)
+                                            {
+                                                <td style="width: 1%; white-space: nowrap;">
+                                                    <MudTooltip Text="Remover">
+                                                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                                                       OnClick="() => DeleteItem(item.Id)" />
+                                                    </MudTooltip>
+                                                </td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </MudSimpleTable>
+                        </MudCardContent>
+                    </MudCard>
+                </ChildContent>
+            </MudExpansionPanel>
+        </MudExpansionPanels>
+    }
+
+</MudContainer>
+
+    </Authorized>
+    <NotAuthorized>
+        <NotAuthComponent/>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<LeaderMonthlyChecklistItemViewModel> ChecklistItems = new();
+    private bool isExpanded = false;
+
+    private List<LeaderMonthlyChecklistItemViewModel> PendingItems => ChecklistItems
+        .Where(i => !i.IsCompleted)
+        .OrderByDescending(i => i.IsPredefined) 
+        .ThenBy(i => i.ChecklistDate) 
+        .ToList();
+
+    private List<LeaderMonthlyChecklistItemViewModel> CompletedItems => ChecklistItems
+        .Where(i => i.IsCompleted)
+        .OrderByDescending(i => i.IsPredefined)
+        .ThenBy(i => i.ChecklistDate)
+        .ToList();
+
+
+    private DateTime SelectedMonth = DateTime.Today;
+
+    private string SelectedMonthDisplay => SelectedMonth.ToString("MMMM yyyy", new System.Globalization.CultureInfo("pt-BR"));
+
+    private async Task NextMonth()
+    {
+        SelectedMonth = SelectedMonth.AddMonths(1);
+        await LoadChecklist();
+    }
+
+    private async Task PreviousMonth()
+    {
+        SelectedMonth = SelectedMonth.AddMonths(-1);
+        await LoadChecklist();
+    }
+
+    private async Task SetCurrentMonth()
+    {
+        SelectedMonth = DateTime.Today;
+        await LoadChecklist();
+    }
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadChecklist();
+    }
+
+    private async Task LoadChecklist()
+    {
+        var result = await ChecklistApiService.GetOrCreateChecklistForUserAsync(SelectedMonth);
+        if (result.IsSuccess)
+        {
+            ChecklistItems = result.Value!;
+            StateHasChanged();
+        }
+        else
+        {
+            Snackbar.Add(result.Error, Severity.Error);
+        }
+    }
+
+    private async Task ToggleCompletion(LeaderMonthlyChecklistItemViewModel item)
+    {
+        var result = await ChecklistApiService.ToggleChecklistCompletionAsync(item.Id);
+        if (result.IsSuccess)
+        {
+            item.IsCompleted = !item.IsCompleted; // Alterna estado na UI
+            StateHasChanged();
+        }
+        else
+        {
+            Snackbar.Add(result.Error, Severity.Info);
+        }
+    }
+
+    private async Task DeleteItem(Guid id)
+    {
+        var result = await ChecklistApiService.DeleteChecklistItemAsync(id);
+        if (result.IsSuccess)
+        {
+            ChecklistItems.RemoveAll(i => i.Id == id);
+            Snackbar.Add("Item removido!", Severity.Success);
+            StateHasChanged();
+        }
+        else
+        {
+            Snackbar.Add(result.Error, Severity.Error);
+        }
+    }
+
+    private async Task OpenAddDialog()
+    {
+        var parameters = new DialogParameters
+        {
+            { "NewItem", new AddChecklistItemInputModel(){ ChecklistMonth = SelectedMonth } }
+        };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<LeaderChecklistDialog>("", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            await LoadChecklist();
+        }
+    }
+}

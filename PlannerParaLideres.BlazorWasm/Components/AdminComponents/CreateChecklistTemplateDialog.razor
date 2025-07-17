@@ -1,0 +1,85 @@
+﻿@using PlannerParaLideres.BlazorWasm.Services.ApiServices.LeaderMonthlyChecklist
+@using PlannerParaLideres.Shared.DTOs.LeaderMonthlyChecklistDtos
+@using PlannerParaLideres.Shared.Validators.CheckListValidators
+
+@inject ILeaderMonthlyChecklistTemplateApiService ChecklistTemplateApiService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudForm Spacing="2" @ref="form" Model="@NewTemplate" Validation="@(checklistTemplateValidator.ValidateValue)" ValidationDelay="0">
+            <MudFocusTrap>
+            <MudTextField @bind-Value="NewTemplate.Title"
+                          Label="Título"
+                          For="@(() => NewTemplate.Title)"
+                          Immediate="true"
+                          Disabled="@isLoading" />
+
+            <MudDatePicker @bind-Date="NewTemplate.ChecklistMonth"
+                           Label="Mês"
+                           For="@(() => NewTemplate.ChecklistMonth)"
+                           Disabled="@isLoading"
+                           Adornment="Adornment.None"
+                           Variant="MudBlazor.Variant.Text"
+                           PickerVariant="PickerVariant.Inline"
+                           OpenTo="OpenTo.Month"
+                           FixDay="1"
+                           ShowToolbar="false"
+                           DateFormat="MMMM/yyyy" />
+            </MudFocusTrap>
+        </MudForm>
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton Color="Color.Primary" Disabled="@isLoading" OnClick="@(async () => await HandleCreate())">
+            Criar Checklist
+        </MudButton>
+        <MudButton OnClick="Cancel">
+            Cancelar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public CreateChecklistTemplateInputModel NewTemplate { get; set; } = new();
+
+    private CreateChecklistTemplateInputModelValidator checklistTemplateValidator = new();
+
+    private MudForm form = new();
+
+    private bool isLoading = false;
+
+    private async Task HandleCreate()
+    {
+        isLoading = true;
+
+        await form.Validate();
+
+        if (form.IsValid)
+        {
+            var result = await ChecklistTemplateApiService.CreateTemplateAsync(NewTemplate);
+
+            if (result.IsSuccess)
+            {
+                Snackbar.Add("Checklist criado com sucesso!", MudBlazor.Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                Snackbar.Add($"Erro ao criar checklist: {result.Error}", MudBlazor.Severity.Error);
+            }
+        }
+        else
+        {
+            Snackbar.Add("Por favor, corrija os erros no formulário.", MudBlazor.Severity.Warning);
+        }
+
+        isLoading = false;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

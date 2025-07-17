@@ -1,0 +1,96 @@
+﻿@using PlannerParaLideres.BlazorWasm.Components.ChecklistComponents
+@using PlannerParaLideres.Shared.DTOs.LeaderMonthlyChecklistDtos
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.LeaderMonthlyChecklist
+@inject ILeaderMonthlyChecklistApiService ChecklistApiService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudListItem T="LeaderMonthlyChecklistItemViewModel" OnClick="@(() => OpenChecklistDialog(ChecklistItem))" Style="@GetChecklistItemStyle()">
+    <MudGrid>
+        <!-- Ícone para marcar como concluído -->
+        <MudItem xs="2" Class="d-flex align-items-center">
+            <MudIconButton Style="color: white;" Size="Size.Small"
+                           Icon="@(ChecklistItem.IsCompleted ? Icons.Material.Filled.CheckBox : Icons.Material.Filled.CheckBoxOutlineBlank)"
+                           OnClick="@(() => ToggleCompletion(ChecklistItem))" />
+        </MudItem>
+
+        <!-- Nome do item do checklist -->
+        <MudItem xs="9" Class="d-flex align-items-center">
+            <MudText Typo="Typo.body1"
+                     Style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">
+                @ChecklistItem.Title
+            </MudText>
+        </MudItem>
+
+    </MudGrid>
+</MudListItem>
+
+@code {
+    [Parameter] public LeaderMonthlyChecklistItemViewModel ChecklistItem { get; set; } = default!;
+    [Parameter] public EventCallback OnChecklistUpdated { get; set; }
+
+    private async Task ToggleCompletion(LeaderMonthlyChecklistItemViewModel item)
+    {
+        var result = await ChecklistApiService.ToggleChecklistCompletionAsync(item.Id);
+        if (result.IsSuccess)
+        {
+            item.IsCompleted = !item.IsCompleted; // Atualiza o estado na UI
+            await OnChecklistUpdated.InvokeAsync(); // Notifica a atualização
+        }
+        else
+        {
+            Snackbar.Add("Erro ao atualizar o item do checklist!", Severity.Error);
+        }
+    }
+
+    private async Task DeleteChecklistItem(Guid id)
+    {
+        var result = await ChecklistApiService.DeleteChecklistItemAsync(id);
+        if (result.IsSuccess)
+        {
+            await OnChecklistUpdated.InvokeAsync(); // Notifica a atualização
+        }
+        else
+        {
+            Snackbar.Add("Erro ao remover o item!", Severity.Error);
+        }
+    }
+
+    private async Task OpenChecklistDialog(LeaderMonthlyChecklistItemViewModel item)
+    {
+        var updateItem = new AddChecklistItemInputModel
+            {
+                Title = item.Title,
+                ChecklistMonth = item.ChecklistDate,
+                IsCompleted = item.IsCompleted,
+                IsPredefined = item.IsPredefined
+            };
+
+        var parameters = new DialogParameters
+    {
+        { "ChecklistItem", updateItem },
+        { "IsNew", false },
+        { "Tasks", ChecklistItem.PlannerTasks},
+        { "ChecklistId", item.Id } // Passando o ID para o diálogo
+    };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<LeaderChecklistDialog>("Detalhes do Checklist", parameters, options);
+
+        var result = await dialogReference.Result;
+        if (result is { Canceled: false })
+        {
+            await OnChecklistUpdated.InvokeAsync(); // Atualiza a lista após edição/exclusão
+        }
+    }
+
+    private string GetChecklistItemStyle()
+    {
+        var style = "background-color: #4340D2; color: white; padding: 4px 8px; border-radius: 4px; margin-bottom: 4px;";
+        if (ChecklistItem.IsCompleted)
+        {
+            style += " text-decoration: line-through; opacity: 0.6;";
+        }
+        return style;
+    }
+}

@@ -1,0 +1,88 @@
+﻿@inherits LayoutComponentBase
+
+<MudThemeProvider Theme="@_theme" IsDarkMode="_isDarkMode" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudLayout>
+        <MudMainContent Class="mt-16 pa-4">
+        @Body
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _isDarkMode = false;
+    private MudTheme? _theme = null;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+
+        _theme = new()
+            {
+                PaletteLight = _lightPalette,
+                PaletteDark = _darkPalette,
+                LayoutProperties = new LayoutProperties()
+            };
+    }
+
+    private void DarkModeToggle()
+    {
+        _isDarkMode = !_isDarkMode;
+    }
+
+    private readonly PaletteLight _lightPalette = new()
+        {
+            Primary = "#4285F4", // Azul Google
+            Secondary = "#607D8B", // Verde Google
+            Background = "#FFFFFF", // Branco
+            Surface = "#F1F3F4", // Cinza Claro
+            AppbarBackground = "#FFFFFF", // Branco
+            AppbarText = "#202124", // Cinza Escuro
+            DrawerBackground = "#FFFFFF", // Branco
+            DrawerText = "#202124", // Cinza Escuro
+            DrawerIcon = "#4285F4", // Azul Google
+            TextPrimary = "#202124", // Cinza Escuro
+            TextSecondary = "#5F6368", // Cinza Médio
+            TextDisabled = "#9AA0A6", // Cinza Claro
+            Success = "#34A853", // Verde Google
+            Warning = "#FBBC04", // Amarelo Google
+            Error = "#EA4335", // Vermelho Google
+            Info = "#4285F4", // Azul Google
+            Divider = "#E0E0E0", // Cinza Divisores
+            LinesDefault = "#DADCE0", // Linhas Padrão
+            TableLines = "#E8EAED", // Linhas de Tabela
+            OverlayLight = "#FFFFFF80" // Sobreposição Leve
+        };
+
+    private readonly PaletteDark _darkPalette = new()
+        {
+            Primary = "#4285F4", // Azul Google
+            Secondary = "#607D8B", // Verde Google
+            Background = "#202124", // Cinza Muito Escuro
+            Surface = "#303134", // Cinza Escuro
+            AppbarBackground = "#202124", // Cinza Muito Escuro
+            AppbarText = "#E8EAED", // Branco
+            DrawerBackground = "#202124", // Cinza Escuro
+            DrawerText = "#E8EAED", // Cinza Claro
+            DrawerIcon = "#4285F4", // Azul Google
+            TextPrimary = "#E8EAED", // Branco Claro
+            TextSecondary = "#BDC1C6", // Cinza Médio
+            TextDisabled = "#9AA0A6", // Cinza Claro
+            Success = "#34A853", // Verde Google
+            Warning = "#FBBC04", // Amarelo Google
+            Error = "#EA4335", // Vermelho Google
+            Info = "#4285F4", // Azul Google
+            Divider = "#5F6368", // Cinza Escuro
+            LinesDefault = "#4A4A4A", // Linhas Padrão
+            TableLines = "#3C4043", // Linhas de Tabela
+            OverlayLight = "#20212480" // Sobreposição Leve
+        };
+
+
+    public string DarkLightModeButtonIcon => _isDarkMode switch
+    {
+        true => Icons.Material.Rounded.LightMode,
+        false => Icons.Material.Outlined.DarkMode,
+    };
+}

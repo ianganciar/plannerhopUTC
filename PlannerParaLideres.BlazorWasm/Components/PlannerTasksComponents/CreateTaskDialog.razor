@@ -1,0 +1,380 @@
+﻿@using PlannerParaLideres.BlazorWasm.Services.ApiServices.PlannerTaskServices
+@using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos
+@using PlannerParaLideres.Shared.Validators.PlannerTaskValidators
+
+@inject IPlannerTaskApiService PlannerTaskApiService
+@inject ISnackbar Snackbar
+
+<MudDialog Options="_dialogOptions" Style="overflow: visible;">
+    <DialogContent>
+        <div @onkeydown="HandleKeyDown" tabindex="0">
+            <MudForm @ref="_form" Model="@plannerTaskInputModel" Spacing="6"
+                     Validation="@(plannerTaskInputModelValidator.ValidateValue)"
+                     ValidationDelay="300" Class="mt-2 mb-2">
+                <MudFocusTrap>
+                    <!-- Título e Tipo de Tarefa -->
+                    <MudGrid Justify="Justify.FlexStart" AlignItems="AlignItems.Center">
+                        <MudItem xs="8">
+                            <MudTextField Disabled="@isSaving" Label="Título"
+                                          @bind-Value="plannerTaskInputModel.Title"
+                                          For="@(() => plannerTaskInputModel.Title)"
+                                          Variant="MudBlazor.Variant.Text"
+                                          Immediate="true" />
+                        </MudItem>
+
+
+                        <MudItem xs="4">
+                            <MudSelect Disabled="@isSaving" T="TaskTypeEnum"
+                                       Value="@plannerTaskInputModel.TaskType"
+                                       ValueChanged="HandleTaskTypeChanged"
+                                       Label="Tipo"
+                                       Variant="MudBlazor.Variant.Text">
+                                @foreach (var taskType in taskTypeOptions)
+                                {
+                                    <MudSelectItem T="TaskTypeEnum" Value="@taskType.Key">@taskType.Value</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                    </MudGrid>
+
+                    <!-- Datas (para CoffeeBreak/Acknowledge, forçamos apenas um dia) -->
+                    <MudGrid Justify="Justify.FlexStart">
+                        <MudItem xs="6">
+                            <MudDatePicker Disabled="@isSaving" Label="@(!plannerTaskInputModel.EndDate.HasValue || plannerTaskInputModel.EndDate == plannerTaskInputModel.StartDate  ? "Data" : "Data de Início")"
+                                           @bind-Date="startDate"
+                                           For="@(() => startDate)"
+                                           Variant="MudBlazor.Variant.Text"
+                                           PickerVariant="PickerVariant.Dialog"
+                                           Editable="true" />
+                        </MudItem>
+                        <!-- Exibe Data de Fim somente para tarefas normais -->
+                        @if (!IsSpecialTaskType && showEndDate)
+                        {
+                            <MudItem xs="6">
+                                <MudDatePicker Disabled="@isSaving" Label="Data de Fim"
+                                               @bind-Date="endDate"
+                                               For="@(() => endDate)"
+                                               Variant="MudBlazor.Variant.Text"
+                                               PickerVariant="PickerVariant.Dialog"
+                                               Validation="@( (DateTime? date) =>
+                                                           {
+                                                             if (date.HasValue && date.Value < plannerTaskInputModel.StartDate)
+                                                             return "A data de fim deve ser igual ou posterior à data de início";
+                                                             return null;
+                                                           })"
+                                               Editable="true" />
+                            </MudItem>
+                        }
+                    </MudGrid>
+
+                    <!-- Horários (exibidos sempre para CoffeeBreak/Acknowledge e para tarefas não AllDay) -->
+                    @if (!plannerTaskInputModel.AllDay || IsSpecialTaskType)
+                    {
+                        <MudGrid>
+                            <MudItem xs="6">
+                                <MudTimePicker Disabled="@isSaving" Label="Horário de Início"
+                                               Time="plannerTaskInputModel.StartTime"
+                                               TimeChanged="OnStartTimeChanged"
+                                               For="@(() => plannerTaskInputModel.StartTime)"
+                                               Variant="MudBlazor.Variant.Text"
+                                               PickerVariant="PickerVariant.Dialog"
+                                               MinuteSelectionStep="5"
+                                               Editable="true" />
+                            </MudItem>
+                            <MudItem xs="6">
+                                <MudTimePicker Disabled="@isSaving" Label="Horário de Fim"
+                                               @bind-Time="plannerTaskInputModel.EndTime"
+                                               For="@(() => plannerTaskInputModel.EndTime)"
+                                               Variant="MudBlazor.Variant.Text"
+                                               PickerVariant="PickerVariant.Dialog"
+                                               MinuteSelectionStep="5"
+                                               Editable="true"
+
+                                               Validation="@( (TimeSpan? endTime) =>
+                   {
+                       // Verifica se tanto o horário de início quanto o de fim estão preenchidos
+                       if (plannerTaskInputModel.StartTime.HasValue && endTime.HasValue)
+                       {
+                           // Se EndDate for null ou for igual à StartDate, validamos o horário
+                           if (!plannerTaskInputModel.EndDate.HasValue ||
+                               plannerTaskInputModel.EndDate.Value.Date == plannerTaskInputModel.StartDate)
+                           {
+                               if (endTime.Value <= plannerTaskInputModel.StartTime.Value)
+                               {
+                                   return "O horário de fim deve ser maior que o horário de início";
+                               }
+                           }
+                       }
+                       return null;
+                   })" />
+                            </MudItem>
+                        </MudGrid>
+                    }
+
+                    <!-- Checkboxes para "Dia Inteiro" e "Dia Único" (apenas para tarefas normais) -->
+                    @if (!IsSpecialTaskType)
+                    {
+                        <MudGrid Justify="Justify.FlexStart">
+                            <MudItem>
+                                <MudCheckBox Disabled="@isSaving" Value="@plannerTaskInputModel.AllDay"
+                                             Color="Color.Primary"
+                                             Label="Dia Inteiro"
+                                             ValueChanged="@((bool value) => ToggleAllDay(value))" />
+                            </MudItem>
+                            <MudItem>
+                                <MudCheckBox Disabled="@isSaving" Value="@( !plannerTaskInputModel.EndDate.HasValue || plannerTaskInputModel.EndDate == plannerTaskInputModel.StartDate )"
+                                             Color="Color.Primary"
+                                             Label="Dia Único"
+                                             ValueChanged="@((bool value) => ToggleSingleDay(value))" />
+                            </MudItem>
+                        </MudGrid>
+                    }
+
+                    <!-- Descrição e Cor -->
+                    <MudGrid>
+                        <MudItem xs="8">
+                            <MudTextField Disabled="@isSaving" Label="Descrição"
+                                          ShrinkLabel
+                                          @bind-Value="plannerTaskInputModel.Description"
+                                          For="@(() => plannerTaskInputModel.Description)"
+                                          Variant="MudBlazor.Variant.Text"
+                                          Counter="300"
+                                          Lines="2"
+                                          Immediate="true" />
+                        </MudItem>
+
+                        @if (!IsSpecialTaskType)
+                        {
+                            <MudItem xs="4">
+                                <MudSelect @bind-Value="plannerTaskInputModel.Color"
+                                           For="@(() => plannerTaskInputModel.Color)"
+                                           Label="Cor"
+                                           Variant="MudBlazor.Variant.Text"
+                                           Disabled="IsSpecialTaskType || isSaving ">
+                                    @foreach (var color in colors)
+                                    {
+                                        <MudSelectItem Value="@color">
+                                            <MudIcon Icon="@Icons.Material.Filled.Circle" Style="@($"color:{color};")" />
+                                        </MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                        }
+                    </MudGrid>
+                </MudFocusTrap>
+            </MudForm>
+        </div>
+    </DialogContent>
+
+    <DialogActions>       
+        <MudButton OnClick="Cancel" Disabled="@isSaving">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" OnClick="Submit" Disabled="@isSaving">
+            @if (isSaving)
+            {
+                <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="me-2" />
+                <MudText>Salvando...</MudText>
+            }
+            else
+            {
+                <MudButton Color="Color.Primary" OnClick="Submit">Salvar</MudButton>
+            }
+        </MudButton>
+
+    </DialogActions>
+</MudDialog>
+
+@code {
+
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = new();
+
+    private MudForm _form = new();
+
+    [Parameter]
+    public PlannerTaskInputModel plannerTaskInputModel { get; set; } = new();
+
+    private bool isSaving = false;
+
+
+    private async Task OnStartTimeChanged(TimeSpan? newTime)
+    {
+        plannerTaskInputModel.StartTime = newTime;
+
+        if (newTime.HasValue)
+        {
+            // Define o horário de fim como o horário de início + 5 minutos
+            plannerTaskInputModel.EndTime = newTime.Value.Add(TimeSpan.FromMinutes(30));
+        }
+
+        // Se desejar, revalide o formulário para atualizar as mensagens de erro
+        await _form.Validate();
+        await Task.CompletedTask;
+    }
+
+
+    // Define se o tipo de tarefa é especial (CoffeeBreak ou Acknowledge)
+    private bool IsSpecialTaskType => plannerTaskInputModel.TaskType == TaskTypeEnum.CoffeeBreak ||
+                                      plannerTaskInputModel.TaskType == TaskTypeEnum.Acknowledge;
+
+    // Define horários padrão (próxima hora cheia)
+    private DateTime nextHour = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, DateTime.Now.Hour, 0, 0).AddHours(1);
+
+    private Dictionary<TaskTypeEnum, string> taskTypeOptions = new()
+    {
+        { TaskTypeEnum.PlannerTask, "Tarefa" },
+        { TaskTypeEnum.CoffeeBreak, "Coffee meeting" },
+        { TaskTypeEnum.Acknowledge, "Ato de Validar" }
+    };
+
+    // Ao alterar o tipo de tarefa, definimos horários e, se for especial, a cor fixa
+    private async Task HandleTaskTypeChanged(TaskTypeEnum newTaskType)
+    {
+        // Atualiza o modelo com ao novo valor
+        plannerTaskInputModel.TaskType = newTaskType;
+
+        if (plannerTaskInputModel.TaskType == TaskTypeEnum.CoffeeBreak ||
+            plannerTaskInputModel.TaskType == TaskTypeEnum.Acknowledge)
+        {
+            // Garante que AllDay seja false e remove EndDate
+            plannerTaskInputModel.AllDay = false;
+            plannerTaskInputModel.EndDate = null;
+            plannerTaskInputModel.StartTime ??= nextHour.TimeOfDay;
+            plannerTaskInputModel.EndTime ??= nextHour.AddHours(1).TimeOfDay;
+
+            // Define a cor fixa conforme o tipo selecionado
+            if (plannerTaskInputModel.TaskType == TaskTypeEnum.CoffeeBreak)
+            {
+                plannerTaskInputModel.Color = MudBlazor.Colors.Brown.Default;
+            }
+            else if (plannerTaskInputModel.TaskType == TaskTypeEnum.Acknowledge)
+            {
+                plannerTaskInputModel.Color = MudBlazor.Colors.Green.Default;
+            }
+        }
+        else plannerTaskInputModel.Color = colors.ElementAt(0);
+
+        StateHasChanged();
+        await Task.CompletedTask;
+    }
+
+    // Exibe o campo de Data de Fim somente se houver EndDate definido
+    private bool showEndDate => plannerTaskInputModel.EndDate.HasValue && plannerTaskInputModel.EndDate != plannerTaskInputModel.StartDate;
+
+    private DateTime? startDate
+    {
+        get => plannerTaskInputModel.StartDate;
+        set
+        {
+            plannerTaskInputModel.StartDate = value ?? DateTime.Today;
+            CheckEndDate();
+        }
+    }
+
+    private DateTime? endDate
+    {
+        get => plannerTaskInputModel.EndDate;
+        set
+        {
+            plannerTaskInputModel.EndDate = value;
+            if (plannerTaskInputModel.EndDate.HasValue &&
+                plannerTaskInputModel.EndDate.Value.Date == plannerTaskInputModel.StartDate)
+            {
+                plannerTaskInputModel.EndDate = null;
+            }
+        }
+    }
+
+    private void EnableEndDate()
+    {
+        plannerTaskInputModel.EndDate = plannerTaskInputModel.StartDate.AddDays(1);
+    }
+
+    private void CheckEndDate()
+    {
+        if (plannerTaskInputModel.EndDate.HasValue &&
+            plannerTaskInputModel.EndDate.Value.Date == plannerTaskInputModel.StartDate)
+        {
+            plannerTaskInputModel.EndDate = null;
+        }
+    }
+
+    private async Task ToggleAllDay(bool newValue)
+    {
+        plannerTaskInputModel.AllDay = newValue;
+        if (newValue)
+        {
+            plannerTaskInputModel.StartTime = null;
+            plannerTaskInputModel.EndTime = null;
+        }
+        else
+        {
+            plannerTaskInputModel.StartTime = nextHour.TimeOfDay;
+            plannerTaskInputModel.EndTime = nextHour.AddHours(1).TimeOfDay;
+        }
+        StateHasChanged();
+        await Task.CompletedTask;
+    }
+
+
+    private async Task ToggleSingleDay(bool newValue)
+    {
+        if (newValue)
+        {
+            plannerTaskInputModel.EndDate = null;
+        }
+        else
+        {
+            EnableEndDate();
+        }
+        StateHasChanged();
+        await Task.CompletedTask;
+    }
+
+    private PlannerTaskInputModelValidator plannerTaskInputModelValidator = new();
+
+    private readonly MudBlazor.DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
+
+    // Cores disponíveis para tarefas normais
+    private List<string> colors = new()
+    {
+        MudBlazor.Colors.DeepPurple.Default,
+        MudBlazor.Colors.DeepOrange.Default,
+        MudBlazor.Colors.Amber.Default,
+        MudBlazor.Colors.LightBlue.Default
+    };
+
+
+    private async Task Submit()
+    {
+        isSaving = true;
+        StateHasChanged(); // força o UI a refletir o botão desativado
+
+        await _form.Validate();
+        if (_form.IsValid)
+        {
+            var result = await PlannerTaskApiService.CreatePlannerTaskAsync(plannerTaskInputModel);
+            if (result.IsSuccess && result.Value != null)
+            {
+                MudDialog.Close(DialogResult.Ok(result.Value));
+            }
+            else
+            {
+                Snackbar.Add(result.Error ?? "Erro ao criar a Tarefa. Tente novamente.", Severity.Error);
+            }
+        }
+
+        isSaving = false;
+        StateHasChanged();
+    }
+
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Submit();
+        }
+    }
+}

@@ -1,0 +1,292 @@
+﻿@page "/admin/tips"
+@layout AdminLayout
+
+@using PlannerParaLideres.BlazorWasm.Components.AdminComponents
+@using PlannerParaLideres.BlazorWasm.Components.AuthComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.TipServices
+@using PlannerParaLideres.Shared.DTOs.TipDtos
+@inject ITipApiService TipApiService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject IJSRuntime JS
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <MudTabs Rounded="true" Centered="true">
+
+            <!-- Aba 1: Enviar Arquivo -->
+            <MudTabPanel Text="Adicionar Dicas">
+                <MudStack Spacing="3">
+
+                    <!-- Ações -->
+                    <MudStack Row="true" Justify="Justify.FlexEnd" AlignItems="MudBlazor.AlignItems.Center" Class="mt-4">
+                        <MudButton Variant="MudBlazor.Variant.Filled"
+                                   Color="MudBlazor.Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   OnClick="OpenCreateTipDialog">
+                            Criar Dica Manualmente
+                        </MudButton>
+                        <MudSpacer />
+                        <MudButton Variant="MudBlazor.Variant.Outlined"
+                                   Color="MudBlazor.Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Download"
+                                   OnClick="DownloadTemplate">
+                            Baixar template
+                        </MudButton>
+                    </MudStack>
+
+                    <!-- Upload -->
+                    <MudFileUpload T="IBrowserFile"
+                                   @ref="_fileUpload"
+                                   FilesChanged="OnFileSelected"
+                                   Accept=".xlsx"
+                                   AppendMultipleFiles="false">
+                        <ActivatorContent>
+                            <MudPaper Height="250px"
+                                      Outlined="true"
+                                      Class="@($"{_dragClass} d-flex flex-column justify-center align-center")"
+                                      OnClick="() => _fileUpload?.OpenFilePickerAsync()">
+                                <MudIcon Icon="@Icons.Material.Filled.UploadFile" Size="Size.Large" Class="mt-4" />
+                                <MudText Typo="Typo.h6" Align="Align.Center">Clique ou arraste um arquivo Excel aqui</MudText>
+                                @if (_selectedFile != null)
+                                {
+                                    <MudChip T="string" Color="Color.Dark" Text="@_selectedFile.Name" Class="mt-2" />
+                                }
+                            </MudPaper>
+                        </ActivatorContent>
+                    </MudFileUpload>
+
+                    <MudToolBar Gutters="false" Class="relative d-flex justify-end gap-4 mt-4">
+                        <MudButton Color="Color.Primary"
+                                   Disabled="@(_selectedFile is null || isUploading)"
+                                   OnClick="UploadFile"
+                                   Variant="MudBlazor.Variant.Filled">
+                            @if (isUploading)
+                            {
+                                <MudProgressCircular Indeterminate Size="Size.Small" Class="me-2" />
+                            }
+                            Enviar
+                        </MudButton>
+                        <MudButton Color="Color.Error"
+                                   Disabled="@(_selectedFile is null || isUploading)"
+                                   OnClick="ClearSelection"
+                                   Variant="MudBlazor.Variant.Filled">
+                            Limpar
+                        </MudButton>
+                    </MudToolBar>
+
+                </MudStack>
+            </MudTabPanel>
+
+            <!-- Aba 2: Buscar Dicas -->
+            <MudTabPanel Text="Buscar Dicas">
+                <MudStack Class="mt-4">
+
+                    <MudDatePicker @bind-Date="_selectedYear"
+                                   Label="Ano"
+                                   OpenTo="OpenTo.Year"
+                                   DateFormat="yyyy"
+                                   ShowToolbar="false"
+                                   FixMonth="1"
+                                   FixDay="1"
+                                   Variant="MudBlazor.Variant.Outlined"
+                                   Adornment="Adornment.None" />
+
+                    <MudSelect @bind-Value="_selectedTipType" Label="Tipo de Dica" Variant="MudBlazor.Variant.Outlined" Dense="true">
+                        @foreach (var type in Enum.GetValues<TipTypeEnum>())
+                        {
+                            <MudSelectItem Value="@type">@type.ToString()</MudSelectItem>
+                        }
+                    </MudSelect>
+
+                    <MudButton Variant="MudBlazor.Variant.Filled" Color="Color.Primary" OnClick="LoadTips">
+                        Buscar Dicas
+                    </MudButton>
+
+                    @if (_tips?.Any() == true)
+                    {
+                        <MudTable Dense="true" Items="@_tips" Class="mt-4" Hover="true">
+                            <HeaderContent>
+                                <MudTh>Título</MudTh>
+                                <MudTh>Tipo</MudTh>
+                                <MudTh>Data</MudTh>
+                                <MudTh>Ações</MudTh>
+                            </HeaderContent>
+                            <RowTemplate Context="tip">
+                                <MudTd>@tip.Title</MudTd>
+                                <MudTd>@tip.TipType.ToString()</MudTd>
+                                <MudTd>@tip.ReferenceDate.ToString("dd/MM/yyyy")</MudTd>
+                                <MudTd>
+                                    <MudTooltip Text="Editar">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditDialog(tip)" />
+                                    </MudTooltip>
+                                    <MudTooltip Text="Excluir">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="() => DeleteTip(tip.Id)" />
+                                    </MudTooltip>
+                                </MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                    }
+                    else if (_tips != null)
+                    {
+                        <MudText Class="mt-4">Nenhuma dica encontrada para o filtro selecionado.</MudText>
+                    }
+
+                </MudStack>
+            </MudTabPanel>
+
+        </MudTabs>
+    </Authorized>
+    <NotAuthorized>
+        <NotAuthComponent />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<TipViewModel> _tips = new();
+    private DateTime? _selectedYear = DateTime.Today;
+    private TipTypeEnum _selectedTipType = TipTypeEnum.Daily;
+    private IBrowserFile? _selectedFile;
+    private MudFileUpload<IBrowserFile>? _fileUpload;
+    private bool isUploading = false;
+
+    private const string DefaultDragClass = "relative rounded-lg border-2 border-dashed pa-4 mt-4 mud-width-full mud-height-full";
+    private string _dragClass = DefaultDragClass;
+
+    private async Task LoadTips()
+    {
+        var year = _selectedYear?.Year ?? DateTime.Today.Year;
+        var start = new DateTime(year, 1, 1);
+        var end = new DateTime(year, 12, 31);
+
+        var result = await TipApiService.GetAllTipsAsync(start, end, _selectedTipType);
+        _tips = result.IsSuccess ? result.Value : new();
+        if (!result.IsSuccess)
+            Snackbar.Add(result.Error ?? "Erro ao carregar dicas.", Severity.Error);
+    }
+
+    private void OnFileSelected(IBrowserFile file) => _selectedFile = file;
+
+    private void ClearSelection()
+    {
+        _selectedFile = null;
+        _ = _fileUpload?.ClearAsync();
+        _dragClass = DefaultDragClass;
+    }
+
+    private async Task UploadFile()
+    {
+        if (_selectedFile == null) return;
+
+        isUploading = true;
+        try
+        {
+            var result = await TipApiService.ImportTipsFromFileAsync(_selectedFile);
+            if (result.IsSuccess)
+            {
+                Snackbar.Add("Dicas importadas com sucesso!", Severity.Success);
+                _selectedFile = null;
+            }
+            else
+            {
+                Snackbar.Add(result.Error ?? "Erro ao importar dicas.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erro inesperado: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isUploading = false;
+            ClearSelection();
+        }
+    }
+
+    private async Task DownloadTemplate()
+    {
+        try
+        {
+            var stream = await TipApiService.DownloadTemplateExcelAsync();
+            if (stream is null)
+            {
+                Snackbar.Add("Arquivo vazio.", Severity.Error);
+                return;
+            }
+
+            using var dotNetRef = new DotNetStreamReference(stream);
+            await JS.InvokeVoidAsync("downloadFileFromStream", "TemplateDicas.xlsx", dotNetRef);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erro ao baixar template: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task OpenCreateTipDialog()
+    {
+        var parameters = new DialogParameters
+            {
+                ["InputModel"] = new TipInputModel { ReferenceDate = DateTime.Today },
+                ["OnSaved"] = EventCallback.Factory.Create<TipInputModel>(this, async input =>
+                {
+                    var result = await TipApiService.CreateTipAsync(input);
+                    if (result.IsSuccess)
+                    {
+                        Snackbar.Add("Dica criada com sucesso!", Severity.Success);
+                        await LoadTips();
+                    }
+                    else
+                    {
+                        Snackbar.Add(result.Error ?? "Erro ao criar dica.", Severity.Error);
+                    }
+                })
+            };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, FullWidth = true, MaxWidth = MaxWidth.Small };
+        DialogService.Show<CreateTipDialog>("Nova Dica", parameters, options);
+    }
+
+    private async Task OpenEditDialog(TipViewModel tip)
+    {
+        var parameters = new DialogParameters
+            {
+                ["InputModel"] = new TipInputModel
+                {
+                    Title = tip.Title,
+                    TipType = tip.TipType,
+                    ReferenceDate = tip.ReferenceDate
+                },
+                ["OnSaved"] = EventCallback.Factory.Create<TipInputModel>(this, async input =>
+                {
+                    var result = await TipApiService.UpdateTipAsync(tip.Id, input);
+                    if (result.IsSuccess)
+                    {
+                        Snackbar.Add("Dica atualizada com sucesso!", Severity.Success);
+                        await LoadTips();
+                    }
+                    else
+                    {
+                        Snackbar.Add(result.Error ?? "Erro ao atualizar dica.", Severity.Error);
+                    }
+                })
+            };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        DialogService.Show<EditTipDialog>("Editar Dica", parameters, options);
+    }
+
+    private async Task DeleteTip(Guid tipId)
+    {
+        var result = await TipApiService.DeleteTipAsync(tipId);
+        if (result.IsSuccess)
+        {
+            Snackbar.Add("Dica removida com sucesso!", Severity.Success);
+            await LoadTips();
+        }
+        else
+        {
+            Snackbar.Add(result.Error ?? "Erro ao remover dica.", Severity.Error);
+        }
+    }
+}

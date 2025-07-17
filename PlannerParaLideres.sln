@@ -1,0 +1,85 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.11.35219.272
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{14FA71B3-7CF9-45AE-8A70-64D2F4AF826F}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Backend", "Backend", "{4F87FCF8-B727-4F52-829F-2D219AEB345C}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Frontend", "Frontend", "{C6696356-6069-4B34-AF17-D53B340C578F}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "PlannerParaLideres.Domain", "PlannerParaLideres.Domain\PlannerParaLideres.Domain.csproj", "{E24150E8-3905-4758-B9D4-BF0900E3467B}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "PlannerParaLideres.Infrastructure", "PlannerParaLideres.Infrastructure\PlannerParaLideres.Infrastructure.csproj", "{DA0B19AC-605E-417B-976E-523233011E91}"
+	ProjectSection(ProjectDependencies) = postProject
+		{B93B360B-5B9B-4D7B-97F4-D8A27CF145AD} = {B93B360B-5B9B-4D7B-97F4-D8A27CF145AD}
+	EndProjectSection
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "PlannerParaLideres.Application", "PlannerParaLideres.Application\PlannerParaLideres.Application.csproj", "{5F92095F-9CCC-4CA5-9FE5-2BF453023975}"
+	ProjectSection(ProjectDependencies) = postProject
+		{B93B360B-5B9B-4D7B-97F4-D8A27CF145AD} = {B93B360B-5B9B-4D7B-97F4-D8A27CF145AD}
+		{DA0B19AC-605E-417B-976E-523233011E91} = {DA0B19AC-605E-417B-976E-523233011E91}
+		{E24150E8-3905-4758-B9D4-BF0900E3467B} = {E24150E8-3905-4758-B9D4-BF0900E3467B}
+	EndProjectSection
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "PlannerParaLideres.API", "PlannerParaLideres.API\PlannerParaLideres.API.csproj", "{E4DA8E6F-422D-4A3C-A5C6-5F8844C15B99}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "PlannerParaLideres.BlazorWasm", "PlannerParaLideres.BlazorWasm\PlannerParaLideres.BlazorWasm.csproj", "{C2B2F39F-8C76-4D28-A64C-0917E1128D70}"
+	ProjectSection(ProjectDependencies) = postProject
+		{B93B360B-5B9B-4D7B-97F4-D8A27CF145AD} = {B93B360B-5B9B-4D7B-97F4-D8A27CF145AD}
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Shared", "Shared", "{0B6A8063-B692-4956-BC16-D26C8C0DC564}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "PlannerParaLideres.Shared", "PlannerParaLideres.Shared\PlannerParaLideres.Shared.csproj", "{B93B360B-5B9B-4D7B-97F4-D8A27CF145AD}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{E24150E8-3905-4758-B9D4-BF0900E3467B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E24150E8-3905-4758-B9D4-BF0900E3467B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E24150E8-3905-4758-B9D4-BF0900E3467B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E24150E8-3905-4758-B9D4-BF0900E3467B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DA0B19AC-605E-417B-976E-523233011E91}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DA0B19AC-605E-417B-976E-523233011E91}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DA0B19AC-605E-417B-976E-523233011E91}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DA0B19AC-605E-417B-976E-523233011E91}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5F92095F-9CCC-4CA5-9FE5-2BF453023975}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5F92095F-9CCC-4CA5-9FE5-2BF453023975}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5F92095F-9CCC-4CA5-9FE5-2BF453023975}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5F92095F-9CCC-4CA5-9FE5-2BF453023975}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4DA8E6F-422D-4A3C-A5C6-5F8844C15B99}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4DA8E6F-422D-4A3C-A5C6-5F8844C15B99}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4DA8E6F-422D-4A3C-A5C6-5F8844C15B99}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4DA8E6F-422D-4A3C-A5C6-5F8844C15B99}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C2B2F39F-8C76-4D28-A64C-0917E1128D70}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C2B2F39F-8C76-4D28-A64C-0917E1128D70}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C2B2F39F-8C76-4D28-A64C-0917E1128D70}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C2B2F39F-8C76-4D28-A64C-0917E1128D70}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B93B360B-5B9B-4D7B-97F4-D8A27CF145AD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B93B360B-5B9B-4D7B-97F4-D8A27CF145AD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B93B360B-5B9B-4D7B-97F4-D8A27CF145AD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B93B360B-5B9B-4D7B-97F4-D8A27CF145AD}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{4F87FCF8-B727-4F52-829F-2D219AEB345C} = {14FA71B3-7CF9-45AE-8A70-64D2F4AF826F}
+		{C6696356-6069-4B34-AF17-D53B340C578F} = {14FA71B3-7CF9-45AE-8A70-64D2F4AF826F}
+		{E24150E8-3905-4758-B9D4-BF0900E3467B} = {4F87FCF8-B727-4F52-829F-2D219AEB345C}
+		{DA0B19AC-605E-417B-976E-523233011E91} = {4F87FCF8-B727-4F52-829F-2D219AEB345C}
+		{5F92095F-9CCC-4CA5-9FE5-2BF453023975} = {4F87FCF8-B727-4F52-829F-2D219AEB345C}
+		{E4DA8E6F-422D-4A3C-A5C6-5F8844C15B99} = {4F87FCF8-B727-4F52-829F-2D219AEB345C}
+		{C2B2F39F-8C76-4D28-A64C-0917E1128D70} = {C6696356-6069-4B34-AF17-D53B340C578F}
+		{0B6A8063-B692-4956-BC16-D26C8C0DC564} = {14FA71B3-7CF9-45AE-8A70-64D2F4AF826F}
+		{B93B360B-5B9B-4D7B-97F4-D8A27CF145AD} = {0B6A8063-B692-4956-BC16-D26C8C0DC564}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {4F80E5C0-ADD2-4224-B8C9-F9BD9424E2E9}
+	EndGlobalSection
+EndGlobal

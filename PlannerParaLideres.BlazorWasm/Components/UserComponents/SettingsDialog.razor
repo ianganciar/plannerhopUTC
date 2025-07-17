@@ -1,0 +1,310 @@
+﻿@using System.IdentityModel.Tokens.Jwt
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.GoogleCalendarServices
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.MicrosoftCalendarServices
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.UserServices
+@using PlannerParaLideres.BlazorWasm.Services.RefreshServices
+@using PlannerParaLideres.Shared.DTOs.UserDtos
+
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IUserApiService UserApiService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject RefreshService RefreshService
+@inject IGoogleAuthApiService GoogleAuthApiService
+@inject IMicrosoftAuthApiService MicrosoftAuthApiService
+
+<MudDialog>
+    <DialogContent>
+        <MudTabs MinimumTabWidth="80px" Position="Position.Top" ApplyEffectsToContainer="true" PanelClass="pa-6" Style="height: 50vh;">
+            <!-- Aba Conta -->
+            <MudTabPanel Text="Perfil">
+                <MudPaper Class="pa-4" Style="border-radius: 12px; text-align: center;">
+                    <!-- Avatar -->
+                    <MudAvatar Color="Color.Primary" Size="Size.Large" Class="mt-4 mb-2">
+                        @UserInitial
+                    </MudAvatar>
+                    <!-- Nome -->
+                    <MudText Typo="Typo.h6">@($"{userProfileModel.FirstName} {userProfileModel.LastName}")</MudText>
+                    <!-- E-mail -->
+                    <MudText Typo="Typo.body2">@userProfileModel.Email</MudText>
+                    <!-- Botões -->
+                    <MudGrid Justify="Justify.SpaceAround" Class="mt-2">
+                        <MudItem>
+                            <MudButton Size="Size.Small" OnClick="OpenEditProfileDialog">
+                                <MudIcon Icon="@Icons.Material.Filled.Edit" Class="mr-1" />
+                                Editar Perfil
+                            </MudButton>
+                        </MudItem>
+                        <MudItem>
+                            <MudButton Size="Size.Small" OnClick="OpenChangePasswordDialog">
+                                <MudIcon Icon="@Icons.Material.Filled.Lock" Class="mr-1" />
+                                Alterar Senha
+                            </MudButton>
+                        </MudItem>
+                    </MudGrid>
+                </MudPaper>
+            </MudTabPanel>
+
+            <MudTabPanel Text="Integrações">
+                <MudContainer MaxWidth="MaxWidth.Medium">
+                    <MudGrid >
+                        <!-- Google Calendar -->
+                        <MudItem xs="12" sm="6">
+                            <MudPaper Elevation="4" Class="pa-5" Style="border-radius: 16px;">
+                                <MudStack Spacing="2">
+                                    <MudStack AlignItems="MudBlazor.AlignItems.Center" Spacing="1">
+                                        <MudIcon Icon="@Icons.Custom.Brands.Google" Size="Size.Large" />
+                                        <MudText Typo="Typo.h6" Class="ml-1">Google Agenda</MudText>
+                                    </MudStack>
+
+                                    @if (IsLoading)
+                                    {
+                                        <MudProgressCircular Indeterminate Color="Color.Primary" Size="Size.Small" Class="mt-2" />
+                                    }
+                                    else if (IsGoogleConnected)
+                                    {
+                                        <MudText Typo="Typo.body2">Conectado como <b>@GoogleEmail</b></MudText>
+                                        <MudButton Variant="MudBlazor.Variant.Outlined"
+                                        Color="Color.Error"
+                                        OnClick="DisconnectGoogle"
+                                        StartIcon="@Icons.Material.Filled.LinkOff"
+                                        Class="mt-2">
+                                            Desconectar
+                                        </MudButton>
+                                    }
+                                    else
+                                    {
+                                        <MudText Typo="Typo.body2">Nenhuma conta conectada</MudText>
+                                        <MudButton Variant="MudBlazor.Variant.Filled"
+                                        Color="Color.Primary"
+                                        OnClick="ConnectWithGoogle"
+                                        StartIcon="@Icons.Material.Filled.Link"
+                                        Class="mt-2">
+                                            Conectar
+                                        </MudButton>
+                                    }
+                                </MudStack>
+                            </MudPaper>
+                        </MudItem>
+
+                        <!-- Microsoft Calendar -->
+                        <MudItem xs="12" sm="6">
+                            <MudPaper Elevation="4" Class="pa-5" Style="border-radius: 16px;">
+                                <MudStack Spacing="2">
+                                    <MudStack Direction="Row" AlignItems="MudBlazor.AlignItems.Center" Spacing="1">
+                                        <MudIcon Icon="@Icons.Custom.Brands.Microsoft" Size="Size.Large" />
+                                        <MudText Typo="Typo.h6" Class="ml-1">Outlook Calendar</MudText>
+                                    </MudStack>
+
+
+                                    @if (IsLoadingMicrosoft)
+                                    {
+                                        <MudProgressCircular Indeterminate Color="Color.Primary" Size="Size.Small" Class="mt-2" />
+                                    }
+
+                                    else if (IsMicrosoftConnected)
+                                    {
+                                        <MudText Typo="Typo.body2">Conectado como <b>@MicrosoftEmail</b></MudText>
+                                        <MudButton Variant="MudBlazor.Variant.Outlined"
+                                        Color="Color.Error"
+                                        StartIcon="@Icons.Material.Filled.LinkOff"
+                                        OnClick="DisconnectMicrosoft"
+                                        Class="mt-2">
+                                            Desconectar
+                                        </MudButton>
+                                    }
+                                    else
+                                    {
+                                        <MudText Typo="Typo.body2">Nenhuma conta conectada</MudText>
+                                        <MudButton Variant="MudBlazor.Variant.Filled"
+                                        Color="Color.Primary"
+                                        StartIcon="@Icons.Material.Filled.Link"
+                                        OnClick="ConnectWithMicrosoft"
+                                        Class="mt-2">
+                                            Conectar
+                                        </MudButton>
+                                    }
+                                </MudStack>
+                            </MudPaper>
+                        </MudItem>
+                    </MudGrid>
+                </MudContainer>
+            </MudTabPanel>
+
+
+        </MudTabs>
+    </DialogContent>
+</MudDialog>
+
+@code {
+
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = new();
+
+    private UpdateUserProfileInputModel userProfileModel = new();
+
+    private string UserInitial = "U";
+
+    private bool IsGoogleConnected = false;
+    private string GoogleEmail = string.Empty;
+    private bool IsLoading = true;
+
+    private bool IsMicrosoftConnected = false;
+    private string MicrosoftEmail = string.Empty;
+    private bool IsLoadingMicrosoft = true;
+
+    private async Task ConnectWithMicrosoft()
+    {
+        var result = await MicrosoftAuthApiService.GetMicrosoftAuthUrlAsync();
+
+        if (result.IsSuccess && !string.IsNullOrWhiteSpace(result.Value?.Url))
+        {
+            NavigationManager.NavigateTo(result.Value.Url!, forceLoad: true);
+        }
+        else
+        {
+            Snackbar.Add("Erro ao gerar URL de autenticação com a Microsoft.", Severity.Error);
+        }
+    }
+
+    private async Task DisconnectMicrosoft()
+    {
+        var result = await MicrosoftAuthApiService.DisconnectMicrosoftAccountAsync();
+
+        if (result.IsSuccess)
+        {
+            Snackbar.Add("Desconectado do Outlook com sucesso.", Severity.Success);
+            IsMicrosoftConnected = false;
+            MicrosoftEmail = string.Empty;
+        }
+        else
+        {
+            Snackbar.Add("Erro ao desconectar do Outlook.", Severity.Error);
+        }
+    }
+
+    private async Task LoadMicrosoftIntegrationStatus()
+    {
+        IsLoadingMicrosoft = true;
+
+        var result = await MicrosoftAuthApiService.GetConnectionStatusAsync();
+
+        if (result.IsSuccess && result.Value!.IsConnected)
+        {
+            IsMicrosoftConnected = true;
+            MicrosoftEmail = result.Value.MicrosoftEmail;
+        }
+        else
+        {
+            IsMicrosoftConnected = false;
+            MicrosoftEmail = string.Empty;
+        }
+
+        IsLoadingMicrosoft = false;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadGoogleIntegrationStatus();
+        await LoadMicrosoftIntegrationStatus();
+        await LoadUserProfile();
+    }
+
+
+    private async Task LoadUserProfile()
+    {
+        var result = await UserApiService.GetUserProfileAsync();
+
+        if (result.IsSuccess)
+        {
+            userProfileModel = result.Value!;
+
+            if (!string.IsNullOrEmpty(userProfileModel.FirstName))
+            {
+                UserInitial = userProfileModel.FirstName[0].ToString().ToUpper();
+            }
+        }
+        else
+        {
+            Snackbar.Add("Erro ao carregar perfil do usuário.", MudBlazor.Severity.Error);
+        }
+    }
+
+    private async Task ConnectWithGoogle()
+    {
+        var result = await GoogleAuthApiService.GetGoogleAuthUrlAsync();
+
+        if (result.IsSuccess && !string.IsNullOrWhiteSpace(result.Value?.Url))
+        {
+            NavigationManager.NavigateTo(result.Value.Url, forceLoad: true);
+        }
+        else
+        {
+            Snackbar.Add("Erro ao gerar URL de autenticação com o Google.", Severity.Error);
+        }
+    }
+
+    private async Task DisconnectGoogle()
+    {
+        var result = await GoogleAuthApiService.DisconnectGoogleAccountAsync();
+
+        if (result.IsSuccess)
+        {
+            Snackbar.Add("Desconectado do Google com sucesso.", Severity.Success);
+            IsGoogleConnected = false;
+            GoogleEmail = string.Empty;
+        }
+        else
+        {
+            Snackbar.Add("Erro ao desconectar do Google.", Severity.Error);
+        }
+    }
+
+    private async Task LoadGoogleIntegrationStatus()
+    {
+        IsLoading = true;
+
+        var result = await GoogleAuthApiService.GetConnectionStatusAsync();
+
+        if (result.IsSuccess && result.Value!.IsConnected)
+        {
+            IsGoogleConnected = true;
+            GoogleEmail = result.Value!.GoogleEmail;
+        }
+        else
+        {
+            IsGoogleConnected = false;
+            GoogleEmail = string.Empty;
+        }
+
+        IsLoading = false;
+    }
+
+
+
+    private async Task OpenEditProfileDialog()
+    {
+        var parameters = new DialogParameters();
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialogReference = await DialogService.ShowAsync<EditProfileDialog>("Editar Perfil", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            RefreshService.RequestRefresh();
+            await LoadUserProfile(); // Atualizar o nome no popover após edição
+        }
+    }
+
+    private async Task OpenChangePasswordDialog()
+    {
+        var parameters = new DialogParameters();
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialogReference = await DialogService.ShowAsync<EditPasswordDialog>("Alterar Senha", parameters, options);
+    }
+
+}

@@ -1,0 +1,315 @@
+﻿@page "/admin/checklist-templates"
+@layout AdminLayout
+
+@using PlannerParaLideres.BlazorWasm.Components.AdminComponents
+@using PlannerParaLideres.BlazorWasm.Components.AuthComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.LeaderMonthlyChecklist
+@using PlannerParaLideres.Shared.DTOs.LeaderMonthlyChecklistDtos
+@inject ILeaderMonthlyChecklistTemplateApiService ChecklistTemplateApiService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject IJSRuntime JS
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <MudTabs Rounded="true" Centered="true">
+
+            <!-- Aba 1: Enviar Arquivo -->
+            <MudTabPanel Text="Adicionar Checklists">
+                <MudStack Spacing="3">
+
+                    <!-- Download do template -->
+                    <MudStack Row="true" Justify="Justify.FlexEnd" AlignItems="MudBlazor.AlignItems.Center" Class="mt-4">
+                        <MudButton Variant="MudBlazor.Variant.Filled"
+                        Color="MudBlazor.Color.Primary"
+                        StartIcon="@Icons.Material.Filled.Add"
+                        OnClick="OpenCreateTemplateDialog">
+                            Criar Checklist Manualmente
+                        </MudButton>                        
+                        <MudSpacer />
+                        <MudButton Variant="MudBlazor.Variant.Outlined"
+                        Color="MudBlazor.Color.Primary"
+                        StartIcon="@Icons.Material.Filled.Download"
+                        OnClick="DownloadTemplate">
+                            Baixar template
+                        </MudButton>
+                    </MudStack>
+
+                    <!-- Upload de Excel -->
+                    <MudFileUpload T="IBrowserFile"
+                    @ref="_fileUpload"
+                    FilesChanged="OnFileSelected"
+                    Accept=".xlsx"
+                    AppendMultipleFiles="false">
+
+                        <ActivatorContent>
+                            <MudPaper Height="250px"
+                            Outlined="true"
+                            Class="relative rounded-lg border-2 border-dashed pa-4 mt-4 mud-width-full mud-height-full d-flex flex-column justify-center align-center"
+                            OnClick="() => _fileUpload?.OpenFilePickerAsync()">
+
+                                <MudIcon Icon="@Icons.Material.Filled.UploadFile" Size="Size.Large" Class="mt-4" />
+                                <MudText Typo="Typo.h6" Align="Align.Center">Clique ou arraste um arquivo Excel aqui</MudText>
+
+                                @if (_selectedFile != null)
+                                {
+                                    <MudChip T="string"
+                                    Color="Color.Dark"
+                                    Text="@_selectedFile.Name"
+                                    Class="mt-2" />
+                                }
+                            </MudPaper>
+                        </ActivatorContent>
+                    </MudFileUpload>
+
+                    <MudToolBar Gutters="false" Class="relative d-flex justify-end gap-4 mt-4">
+                        <MudButton Color="Color.Primary"
+                        Disabled="@(_selectedFile is null || isUploading)"
+                        OnClick="UploadFile"
+                        Variant="MudBlazor.Variant.Filled">
+                            @if (isUploading)
+                            {
+                                <MudProgressCircular Indeterminate Size="Size.Small" Class="me-2" />
+                            }
+                            Enviar
+                        </MudButton>
+                        <MudButton Color="Color.Error"
+                        Disabled="@(_selectedFile is null || isUploading)"
+                        OnClick="ClearSelection"
+                        Variant="MudBlazor.Variant.Filled">
+                            Limpar
+                        </MudButton>
+                    </MudToolBar>
+
+                </MudStack>
+            </MudTabPanel>
+
+            <!-- Aba 2: Buscar Checklists -->
+            <MudTabPanel Text="Buscar Checklists">
+                <MudStack Class="mt-4">
+
+                    <MudDatePicker @bind-Date="_searchYear"
+                    Label="Ano"
+                    OpenTo="OpenTo.Year"
+                    DateFormat="yyyy"
+                    ShowToolbar="false"
+                    FixMonth="1"
+                    FixDay="1"
+                    Variant="MudBlazor.Variant.Outlined"
+                    Adornment="Adornment.None" />
+
+                    <MudSelect T="int" @bind-Value="_searchMonth" Label="Selecione o mês" Variant="MudBlazor.Variant.Outlined" Dense="true">
+                        @foreach (var month in _months)
+                        {
+                            <MudSelectItem Value="@month.Value">@month.Label</MudSelectItem>
+                        }
+                    </MudSelect>
+
+                    <MudButton Variant="MudBlazor.Variant.Filled"
+                    Color="Color.Primary"
+                    OnClick="BuscarTemplates"
+                    Disabled="_isLoading || _searchMonth == 0">
+                        Buscar Checklists
+                    </MudButton>
+
+                    @if (_isLoading)
+                    {
+                        <MudProgressCircular Indeterminate Color="Color.Primary" Class="mt-4" />
+                    }
+                    else if (_templates?.Any() == true)
+                    {
+                        <MudTable Dense="true" Items="@_templates" Hover="true" Breakpoint="Breakpoint.Sm" Class="mt-4">
+                            <HeaderContent>
+                                <MudTh>Título</MudTh>
+                                <MudTh>Mês</MudTh>
+                                <MudTh>Ações</MudTh>
+                            </HeaderContent>
+                            <RowTemplate Context="template">
+                                <MudTd>@template.Title</MudTd>
+                                <MudTd>@template.ChecklistMonth.ToString("MMMM yyyy")</MudTd>
+                                <MudTd>
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="() => OpenEditTemplateDialog(template)" />
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="() => DeleteTemplate(template.Id)" />
+                                </MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                    }
+                    else if (_templates != null)
+                    {
+                        <MudText Class="mt-4">Nenhum checklist encontrado para o mês selecionado.</MudText>
+                    }
+
+                </MudStack>
+            </MudTabPanel>
+
+
+        </MudTabs>
+    </Authorized>
+
+    <NotAuthorized>
+        <NotAuthComponent />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private MudFileUpload<IBrowserFile>? _fileUpload;
+    private IBrowserFile? _selectedFile;
+    private bool isUploading;
+    private DateTime? _date = DateTime.Today;
+    private List<LeaderMonthlyChecklistTemplateViewModel> _templates = new();
+
+    private int _searchMonth = DateTime.Now.Month;
+    private DateTime? _searchYear = DateTime.Now;
+
+    private readonly List<(int Value, string Label)> _months = Enumerable.Range(1, 12)
+        .Select(i => (i, new DateTime(1, i, 1).ToString("MMMM")))
+        .ToList();
+
+    private bool _isLoading = false;
+
+    private async Task OpenCreateTemplateDialog()
+    {
+        var parameters = new DialogParameters
+    {
+        { "NewTemplate", new CreateChecklistTemplateInputModel { ChecklistMonth = DateTime.Today } }
+    };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, FullWidth = true };
+
+        var dialog = await DialogService.ShowAsync<CreateChecklistTemplateDialog>("Novo Checklist", parameters, options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            Snackbar.Add("Checklist criado com sucesso!", Severity.Success);
+            await LoadTemplates(DateTime.Today);
+        }
+    }
+
+
+    private async Task BuscarTemplates()
+    {
+        var referenceDate = new DateTime(_searchYear!.Value.Year, _searchMonth, 1);
+        await LoadTemplates(referenceDate);
+    }
+
+    private void OnFileSelected(IBrowserFile file)
+    {
+        _selectedFile = file;
+    }
+
+    private async Task UploadFile()
+    {
+        if (_selectedFile is null)
+        {
+            Snackbar.Add("No file selected.", Severity.Warning);
+            return;
+        }
+
+        isUploading = true;
+        try
+        {
+            var result = await ChecklistTemplateApiService.ImportTemplatesFromFileAsync(_selectedFile);
+            if (result.IsSuccess)
+            {
+                Snackbar.Add("Template  importado com sucesso!", Severity.Success);
+                await LoadTemplates(_date);
+                ClearSelection();
+            }
+            else
+            {
+                Snackbar.Add($"Erro de importação: {result.Error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erro inesperado: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isUploading = false;
+
+            ClearSelection();
+
+        }
+    }
+
+    private void ClearSelection()
+    {
+        _selectedFile = null;
+        _ = _fileUpload?.ClearAsync();
+    }
+
+    private async Task DownloadTemplate()
+    {
+        try
+        {
+            var stream = await ChecklistTemplateApiService.DownloadTemplateExcelAsync();
+            if (stream == null)
+            {
+                Snackbar.Add("Empty response from API.", Severity.Error);
+                return;
+            }
+            using var dotNetRef = new DotNetStreamReference(stream);
+            await JS.InvokeVoidAsync("downloadFileFromStream", "TemplateChecklistMensal.xlsx", dotNetRef);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Download error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task LoadTemplates(DateTime? date)
+    {
+        var result = await ChecklistTemplateApiService.GetTemplatesForMonthAsync(date);
+        if (result.IsSuccess && result.Value?.Any() == true)
+            _templates = result.Value!;
+        else
+        {
+            _templates.Clear();
+        }
+
+        _isLoading = false;
+    }
+
+    private async Task OpenEditTemplateDialog(LeaderMonthlyChecklistTemplateViewModel template)
+    {
+        var parameters = new DialogParameters
+        {
+            { "TemplateId", template.Id },
+            { "Input", new UpdateChecklistItemInputModel { Title = template.Title } }
+        };
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, FullWidth = true, MaxWidth = MaxWidth.Small };
+        var dialog = await DialogService.ShowAsync<EditChecklistTemplateDialog>("Edit Checklist", parameters, options);
+        var result = await dialog.Result;
+        if (!result.Canceled)
+            await LoadTemplates(_date);
+    }
+
+    private async Task DeleteTemplate(Guid templateId)
+    {
+        await ConfirmAction(
+            "Delete Checklist",
+            "Are you sure you want to delete this checklist? This action cannot be undone.",
+            async () =>
+            {
+                var result = await ChecklistTemplateApiService.DeleteTemplateAsync(templateId);
+                if (result.IsSuccess)
+                {
+                    await LoadTemplates(_date);
+                    Snackbar.Add("Checklist deleted.", Severity.Success);
+                }
+                else
+                {
+                    Snackbar.Add($"Delete error: {result.Error}", Severity.Error);
+                }
+            });
+    }
+
+    private async Task ConfirmAction(string title, string message, Func<Task> action)
+    {
+        var confirmed = await DialogService.ShowMessageBox(title, message, yesText: "Yes", cancelText: "No");
+        if (confirmed == true) await action();
+    }
+
+}

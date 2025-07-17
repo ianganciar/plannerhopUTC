@@ -1,0 +1,145 @@
+﻿@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using MudBlazor
+@inherits LayoutComponentBase
+
+@inject NavigationManager Navigation
+
+<MudThemeProvider Theme="@_theme" IsDarkMode="_isDarkMode" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudLayout>
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+
+            <MudAppBar Elevation="1">
+                <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())" />
+                <MudText Typo="Typo.h5" Class="ml-3">Painel do Administrador</MudText>
+                <MudSpacer />
+            </MudAppBar>
+
+            <!-- Drawer (Menu Lateral) -->
+            <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="2">
+
+                <MudNavMenu Margin="Margin.Normal">
+                    <!-- Gerenciar Usuários -->
+                    <MudNavLink Icon="@Icons.Material.Filled.People" OnClick="@(() => NavigateTo("/admin"))">
+                        Gerenciar Usuários
+                    </MudNavLink>
+                    <!-- Gerenciar Checklist -->
+                    <MudNavLink Icon="@Icons.Material.Filled.List" OnClick="@(() => NavigateTo("/admin/checklist-templates"))">
+                        Gerenciar Check-Lists
+                    </MudNavLink>
+
+                    <MudNavLink Icon="@Icons.Material.Filled.Lightbulb" OnClick="@(() => NavigateTo("/admin/tips"))">
+                        Gerenciar Dicas
+                    </MudNavLink>
+
+                    <MudNavLink Icon="@Icons.Material.Filled.Lightbulb" OnClick="@(() => NavigateTo("/admin/team-building"))">
+                        Gerenciar Team Building
+                    </MudNavLink>
+                    <!-- Botão para alternar tema -->
+                    @* <MudNavLink Icon="@DarkLightModeButtonIcon" Title="Alterar Tema" OnClick="@DarkModeToggle" /> *@
+
+                </MudNavMenu>
+            </MudDrawer>
+
+
+        </Authorized>
+    </AuthorizeView>
+
+    <MudMainContent Class="mt-16 pa-4">
+        @Body
+    </MudMainContent>
+
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+    private bool _isDarkMode = false;
+    private MudTheme? _theme = null;
+
+    private void DrawerToggle()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+
+    private void NavigateTo(string route)
+    {
+        Navigation.NavigateTo(route); // Navega para a rota
+    }
+
+    private void DarkModeToggle()
+    {
+        _isDarkMode = !_isDarkMode;
+
+    }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+
+        _theme = new()
+            {
+                PaletteLight = _lightPalette,
+                PaletteDark = _darkPalette,
+                LayoutProperties = new LayoutProperties()
+            };
+    }
+
+    private readonly PaletteLight _lightPalette = new()
+        {
+            Primary = "#4285F4", // Azul Google
+            Secondary = "#607D8B", // Verde Google
+            Background = "#FFFFFF", // Branco
+            Surface = "#FFFFFF", // Cinza Claro
+            AppbarBackground = "#FFFFFF", // Branco
+            AppbarText = "#202124", // Cinza Escuro
+            DrawerBackground = "#FFFFFF", // Branco
+            DrawerText = "#202124", // Cinza Escuro
+            DrawerIcon = "#4285F4", // Azul Google
+            TextPrimary = "#202124", // Cinza Escuro
+            TextSecondary = "#5F6368", // Cinza Médio
+            TextDisabled = "#9AA0A6", // Cinza Claro
+            Success = "#34A853", // Verde Google
+            Warning = "#FBBC04", // Amarelo Google
+            Error = "#EA4335", // Vermelho Google
+            Info = "#4285F4", // Azul Google
+            Divider = "#E0E0E0", // Cinza Divisores
+            LinesDefault = "#DADCE0", // Linhas Padrão
+            TableLines = "#E8EAED", // Linhas de Tabela
+            OverlayLight = "#FFFFFF80" // Sobreposição Leve
+        };
+
+    private readonly PaletteDark _darkPalette = new()
+        {
+            Primary = "#4285F4", // Azul Google
+            Secondary = "#607D8B", // Verde Google
+            Background = "#202124", // Cinza Muito Escuro
+            Surface = "#1e1e1e",
+            AppbarBackground = "#202124", // Cinza Muito Escuro
+            AppbarText = "#E8EAED", // Branco
+            DrawerBackground = "#202124", // Cinza Escuro
+            DrawerText = "#E8EAED", // Cinza Claro
+            DrawerIcon = "#4285F4", // Azul Google
+            TextPrimary = "#E8EAED", // Branco Claro
+            TextSecondary = "#BDC1C6", // Cinza Médio
+            TextDisabled = "#9AA0A6", // Cinza Claro
+            Success = "#34A853", // Verde Google
+            Warning = "#FBBC04", // Amarelo Google
+            Error = "#EA4335", // Vermelho Google
+            Info = "#4285F4", // Azul Google
+            Divider = "#5F6368", // Cinza Escuro
+            LinesDefault = "#4A4A4A", // Linhas Padrão
+            TableLines = "#3C4043", // Linhas de Tabela
+            OverlayLight = "#20212480" // Sobreposição Leve
+        };
+
+
+    public string DarkLightModeButtonIcon => _isDarkMode switch
+    {
+        true => Icons.Material.Rounded.LightMode,
+        false => Icons.Material.Outlined.DarkMode,
+    };
+}

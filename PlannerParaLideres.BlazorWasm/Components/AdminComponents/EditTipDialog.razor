@@ -1,0 +1,32 @@
+﻿@using PlannerParaLideres.Shared.DTOs.TipDtos
+@inject IDialogService DialogService
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField Label="Título" @bind-Value="InputModel.Title" Required="true" Class="mt-2" />
+        <MudSelect T="TipTypeEnum" Label="Tipo" @bind-Value="InputModel.TipType" Required="true" Class="mt-2">
+            @foreach (var type in Enum.GetValues<TipTypeEnum>())
+            {
+                <MudSelectItem Value="@type">@type.ToString()</MudSelectItem>
+            }
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Save" Color="Color.Primary">Salvar</MudButton>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] MudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public TipInputModel InputModel { get; set; } = new();
+    [Parameter] public EventCallback<TipInputModel> OnSaved { get; set; }
+
+    private async Task Save()
+    {
+        await OnSaved.InvokeAsync(InputModel);
+        MudDialog.Close();
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

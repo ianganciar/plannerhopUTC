@@ -1,0 +1,276 @@
+﻿@using PlannerParaLideres.BlazorWasm.Components.AdminComponents
+@using PlannerParaLideres.BlazorWasm.Components.PlannerTasksComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.LeaderMonthlyChecklist
+@using PlannerParaLideres.Shared.DTOs.LeaderMonthlyChecklistDtos
+@using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos
+@using PlannerParaLideres.Shared.Validators.CheckListValidators
+
+@inject ILeaderMonthlyChecklistApiService ChecklistApiService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+
+<MudDialog Options="_dialogOptions" Style="overflow: visible;">
+    <!-- Cabeçalho do Dialog -->
+    <TitleContent>
+        <MudGrid Class="d-flex justify-end" Style="margin-top: 5px; margin-right: 10px;">
+            @if (!ChecklistItem.IsPredefined && !IsNew)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                Color="Color.Default"
+                OnClick="HandleDeleteItem"
+                Style="margin-left: auto;" />
+
+            }
+
+            <MudIconButton Icon="@Icons.Material.Filled.Close"
+            Color="Color.Default"
+            OnClick="CloseDialog"
+            Size="Size.Medium" />
+        </MudGrid>
+    </TitleContent>
+
+    <!-- Conteúdo Principal -->
+    <DialogContent>
+        <MudForm @ref="_form" Model="@ChecklistItem" Validation="@(validator.ValidateValue)" ValidationDelay="300">
+            <MudGrid Class="mb-4 d-flex align-center">
+                <MudItem xs="1" Class="d-flex align-center">
+                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Style="color: var(--mud-palette-primary);" />
+                </MudItem>
+
+                <MudItem xs="10">
+                    @if (IsEditMode)
+                    {
+                        <MudTextField @bind-Value="ChecklistItem.Title"
+                        Immediate="true"
+                        Required="true"
+                        For="@(() => ChecklistItem.Title)" />
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.h6" Style="white-space: normal; word-wrap: break-word;">
+                            @ChecklistItem.Title
+                        </MudText>
+                    }
+                </MudItem>
+            </MudGrid>
+
+            <!-- Data do Checklist -->
+            <MudGrid>
+                <MudItem xs="1" Class="d-flex align-center">
+                    <MudIcon Icon="@Icons.Material.Filled.DateRange" Size="Size.Small" />
+                </MudItem>
+                <MudItem xs="10">
+                    <MudText Typo="Typo.body2">
+                        @ChecklistItem.ChecklistMonth.ToString("MMMM yyyy")
+                    </MudText>
+                </MudItem>
+            </MudGrid>
+
+            @if (!IsEditMode)
+            {
+                <MudGrid Class="mt-2">
+                    <MudItem xs="12">
+                        <MudButton Variant="MudBlazor.Variant.Text" Size="Size.Small" Color="Color.Primary" OnClick="OpenTaskListDialog">
+                            Tarefas Relacionadas
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudForm>
+    </DialogContent>
+
+
+    <!-- Botões de Ações -->
+    <DialogActions>
+        @if (!IsNew && !IsEditMode && !ChecklistItem.IsPredefined)
+        {
+            <MudButton 
+            Color="Color.Default"
+            OnClick="EnterEditMode"
+            Size="Size.Medium" >Editar</MudButton>
+
+            <MudButton Color="@GetButtonColor()" Variant="MudBlazor.Variant.Text" OnClick="ToggleCompletion">
+                <MudIcon Icon="@GetButtonIcon()" />
+                <span> @GetButtonText()</span>
+            </MudButton>
+        }
+
+        @if (IsEditMode)
+        {
+            <MudButton Color="Color.Primary" OnClick="HandleSaveItem">Salvar</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public AddChecklistItemInputModel ChecklistItem { get; set; } = default!;
+
+    [Parameter]
+    public Guid ChecklistId { get; set; } = default!;
+
+    [Parameter]
+    public bool IsNew { get; set; } = false;
+
+    [Parameter] public List<PlannerTaskViewModel> Tasks { get; set; } = new();
+    [Parameter] public EventCallback OnTaskUpdated { get; set; }
+
+
+    private bool IsEditMode = false;
+    private bool _actionExecuted = false;
+    private MudForm _form = new();
+    private AddChecklistItemInputModelValidator validator = new();
+    private readonly MudBlazor.DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
+
+    protected override void OnInitialized()
+    {
+        if (IsNew)
+        {
+            IsEditMode = true;
+        }
+
+         LoadTasksAsync();
+    }
+
+    private void EnterEditMode()
+    {
+        IsEditMode = true;
+    }
+
+    private async Task OpenTaskListDialog()
+    {
+        var parameters = new DialogParameters
+    {
+        { "Tasks", Tasks },
+        { "OnTaskUpdated", EventCallback.Factory.Create(this, LoadTasksAsync) },
+        { "ChecklistItemId", ChecklistId }
+    };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<TaskListDialog>("Tarefas Relacionadas", parameters, options);
+    }
+
+    private async Task LoadTasksAsync()
+    {
+        _actionExecuted = true;
+
+        var result = await ChecklistApiService.GetChecklistItemByIdAsync(ChecklistId);
+        if (result.IsSuccess && result.Value is not null)
+        {
+            Tasks = result.Value.PlannerTasks;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleSaveItem()
+    {
+        _actionExecuted = true;
+        await _form.Validate();
+
+        if (_form.IsValid)
+        {
+            if (IsNew)
+            {
+
+                var result = await ChecklistApiService.AddChecklistItemAsync(ChecklistItem);
+                if (result.IsSuccess)
+                {
+                    CloseDialog();
+                }
+                else
+                {
+                    Snackbar.Add($"Erro ao adicionar item: {result.Error}", Severity.Error);
+                }
+            }
+            else
+            {
+                var updateItem = new UpdateChecklistItemInputModel { Title = ChecklistItem.Title };
+                var result = await ChecklistApiService.UpdateChecklistItemAsync(ChecklistId, updateItem);
+                if (result.IsSuccess)
+                {
+                    CloseDialog();
+                }
+                else
+                {
+                    Snackbar.Add($"Erro ao atualizar item: {result.Error}", Severity.Error);
+                }
+            }
+        }
+    }
+
+    private async Task HandleDeleteItem()
+    {
+        _actionExecuted = true;
+
+        await ConfirmAction(
+              "Excluir",
+            "Tem certeza que deseja excluir? Essa ação não pode ser desfeita.",
+            async () =>
+            {
+                var result = await ChecklistApiService.DeleteChecklistItemAsync(ChecklistId);
+                if (result.IsSuccess)
+                {
+                    CloseDialog();
+                }
+                else
+                {
+                    Snackbar.Add("Erro ao excluir item.", Severity.Error);
+                }
+            });
+
+    }
+
+    private async Task ConfirmAction(string title, string message, Func<Task> action)
+    {
+        var parameters = new DialogParameters
+    {
+        { "Title", title },
+        { "Message", message }
+    };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmação", parameters, options);
+        var result = await dialog.Result;
+
+        if (result is not null && !result.Canceled)
+        {
+            await action();
+        }
+    }
+
+    private async Task ToggleCompletion()
+    {
+        _actionExecuted = true;
+        var result = await ChecklistApiService.ToggleChecklistCompletionAsync(ChecklistId);
+        if (result.IsSuccess)
+        {
+            ChecklistItem.IsCompleted = !ChecklistItem.IsCompleted;
+            CloseDialog();
+        }
+        else
+        {
+            Snackbar.Add("Erro ao atualizar o status do item!", Severity.Error);
+        }
+    }
+
+    private void CloseDialog()
+    {
+        if (_actionExecuted)
+        {
+            MudDialog.Close();
+        }
+        else
+        {
+            MudDialog.Cancel();
+        }
+    }
+
+    private string GetButtonText() => ChecklistItem.IsCompleted ? "Desmarcar como Concluído" : "Marcar como Concluído";
+    private string GetButtonIcon() => ChecklistItem.IsCompleted ? Icons.Material.Filled.Close : Icons.Material.Filled.Done;
+    private Color GetButtonColor() => ChecklistItem.IsCompleted ? Color.Warning : Color.Success;
+}

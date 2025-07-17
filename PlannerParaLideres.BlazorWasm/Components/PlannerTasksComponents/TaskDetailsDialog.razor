@@ -1,0 +1,275 @@
+﻿@using PlannerParaLideres.BlazorWasm.Services.ApiServices.PlannerTaskServices
+@using PlannerParaLideres.BlazorWasm.Services.RefreshServices
+@using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos
+@using static PlannerParaLideres.BlazorWasm.Pages.Tasks.Calendar
+
+@inject IPlannerTaskApiService PlannerTaskApiService
+@inject RefreshService RefreshService
+
+<MudDialog>
+    <!-- Cabeçalho com apenas os botões à direita -->
+    <TitleContent>
+        <MudGrid Class="d-flex justify-end" Style="margin-top: 5px; margin-right: 10px;">
+            <!-- Botão Excluir -->
+            <MudIconButton Icon="@Icons.Material.Filled.Delete"
+            Color="Color.Default"
+            OnClick="() => DeleteTask(PlannerTask)"
+            Style="margin-left: auto;" />
+
+            <!-- Botão Editar -->
+            <MudIconButton Icon="@Icons.Material.Filled.Edit"
+            Color="Color.Default"
+            OnClick="OpenEditDialog"
+            Size="Size.Medium" />
+
+            <!-- Botão Fechar -->
+            <MudIconButton Icon="@Icons.Material.Filled.Close"
+            Color="Color.Default"
+            OnClick="CloseDialog"
+            Size="Size.Medium" />
+        </MudGrid>
+    </TitleContent>
+
+    <!-- Conteúdo Principal -->
+    <DialogContent>
+        <!-- Cabeçalho do Tarefa -->
+        <MudGrid Class="mb-4 d-flex align-center">
+            <!-- Cor do Tarefa com MudIcon -->
+            <MudItem xs="1" Class="d-flex align-center">
+                <MudIcon Icon="@Icons.Material.Filled.Circle" Size="Size.Small" Style="@($"color:{PlannerTask.Color}")" />
+            </MudItem>
+
+            <!-- Título do Tarefa -->
+            <MudItem xs="10">
+                <MudText Typo="Typo.h6" Style="white-space: normal; word-wrap: break-word;">
+                    @PlannerTask.Title
+                </MudText>
+            </MudItem>
+        </MudGrid>
+
+        <!-- Data e horário -->
+        <MudGrid>
+            <MudItem xs="1" Class="d-flex align-center">
+                <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Small" />
+            </MudItem>
+            <MudItem xs="10">
+                <MudText Typo="Typo.body2">
+                    @GetFormattedDateRange(PlannerTask)
+                </MudText>
+
+            </MudItem>
+        </MudGrid>
+
+        <!-- Tipo da tarefa -->
+        <MudGrid Class="mt-1">
+            <MudItem xs="1" Class="d-flex align-center">
+                <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" />
+            </MudItem>
+            <MudItem xs="10">
+                <MudText Typo="Typo.body2">
+                    @taskTypeOptions[PlannerTask.TaskType]
+                </MudText>
+            </MudItem>
+        </MudGrid>
+
+        <!-- Descrição (opcional) -->
+        @if (!string.IsNullOrWhiteSpace(PlannerTask.Description))
+        {
+            <MudGrid Class="mt-1">
+                <MudItem xs="1" Class="d-flex align-center">
+                    <MudIcon Icon="@Icons.Material.Filled.Article" Size="Size.Small" />
+                </MudItem>
+                <MudItem xs="10">
+                    <MudText Typo="Typo.body2" Style="white-space: normal; word-wrap: break-word;">
+                        @PlannerTask.Description
+                    </MudText>
+                </MudItem>
+            </MudGrid>
+        }
+    </DialogContent>
+
+    <!-- Botões de Ações -->
+    <DialogActions>
+        <!-- Botão para Marcar/Desmarcar como Concluído -->
+        <MudButton Color="@GetButtonColor()" Variant="MudBlazor.Variant.Text" OnClick="ToggleCompletionStatus">
+            <MudIcon Icon="@GetButtonIcon()" />
+            <span> @GetButtonText()</span>
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Inject]
+    private IDialogService DialogService { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar Snackbar { get; set; } = default!;
+
+    [Parameter]
+    public PlannerTaskViewModel PlannerTask { get; set; } = default!; 
+
+    private bool _actionExecuted = false; // Flag para rastrear ações relevantes
+
+    private Dictionary<TaskTypeEnum, string> taskTypeOptions = new()
+{
+    { TaskTypeEnum.PlannerTask, "Tarefa" },
+    { TaskTypeEnum.CoffeeBreak, "Coffee meeting" },
+    { TaskTypeEnum.Acknowledge, "Ato de Validar" }
+};
+
+
+    private string GetFormattedDateRange(PlannerTaskViewModel task)
+    {
+        if (task.StartDateTime == null || task.EndDateTime == null)
+            return string.Empty;
+
+        // Caso seja "AllDay" (Dia inteiro)
+        if (task.AllDay)
+        {
+            if (task.StartDateTime.Value.Date == task.EndDateTime.Value.Date)
+            {
+                // Exibe apenas a data
+                return task.StartDateTime.Value.ToString("dddd, dd 'de' MMMM");
+            }
+            else
+            {
+                // Exibe o intervalo de datas
+                return $"{task.StartDateTime.Value.ToString("dddd, dd 'de' MMMM")} - " +
+                       $"{task.EndDateTime.Value.ToString("dddd, dd 'de' MMMM")}";
+            }
+        }
+
+        // Caso seja um evento com horário específico
+        if (task.StartDateTime.Value.Date == task.EndDateTime.Value.Date)
+        {
+            // Mesmo dia com horários
+            return $"{task.StartDateTime.Value.ToString("dddd, dd 'de' MMMM")} · " +
+                   $"{task.StartDateTime.Value.ToString("HH:mm")} - {task.EndDateTime.Value.ToString("HH:mm")}";
+        }
+        else
+        {
+            // Intervalo de dias com horários
+            return $"{task.StartDateTime.Value.ToString("dddd, dd 'de' MMMM HH:mm")} - " +
+                   $"{task.EndDateTime.Value.ToString("dddd, dd 'de' MMMM HH:mm")}";
+        }
+    }
+
+
+    private async Task ToggleCompletionStatus()
+    {
+        _actionExecuted = true;
+        PlannerTask.IsCompleted = !PlannerTask.IsCompleted;
+
+        var updateModel = new PlannerTaskInputModel
+            {
+                Title = PlannerTask.Title,
+                StartDate = PlannerTask.StartDate,
+                EndDate = PlannerTask.EndDate,
+                StartTime = PlannerTask.StartTime,
+                EndTime = PlannerTask.EndTime,
+                Color = PlannerTask.Color,
+                Description = PlannerTask.Description,
+                AllDay = PlannerTask.AllDay,
+                IsCompleted = PlannerTask.IsCompleted,
+                TaskType = PlannerTask.TaskType
+            };
+
+        var result = await PlannerTaskApiService.UpdatePlannerTaskAsync(PlannerTask.Id, updateModel);
+        if (result.IsFailure)
+        {           
+            Snackbar.Add("Erro ao atualizar o status da tarefa.", Severity.Error);
+        }
+
+        CloseDialog();
+    }
+
+    private async Task OpenEditDialog()
+    {
+        var parameters = new DialogParameters
+        {
+            { "taskId", PlannerTask.Id },
+            { "plannerTaskInputModel", new PlannerTaskInputModel
+                {
+                    Title = PlannerTask.Title,
+                    StartDate = PlannerTask.StartDate,
+                    EndDate = PlannerTask.EndDate,
+                    StartTime = PlannerTask.StartTime,
+                    EndTime = PlannerTask.EndTime,
+                    Color = PlannerTask.Color,
+                    Description = PlannerTask.Description,
+                    AllDay = PlannerTask.AllDay,
+                    IsCompleted = PlannerTask.IsCompleted,
+                    TaskType = PlannerTask.TaskType
+                }
+            }
+        };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<TaskEditDialog>("Editar", parameters, options);
+
+        var result = await dialogReference.Result;
+        if (result is { Canceled: false, Data: PlannerTaskInputModel updatedTask })
+        {
+            _actionExecuted = true;
+
+            CloseDialog();
+        }
+    }
+
+    private async Task DeleteTask(PlannerTaskViewModel removedTask)
+    {
+        _actionExecuted = true;
+
+
+        var result = await PlannerTaskApiService.DeletePlannerTaskAsync(removedTask.Id);
+        if (!result.IsSuccess)
+        {
+            Snackbar.Add("Erro ao excluir a tarefa.", Severity.Error);
+            return;
+        }
+
+        Snackbar.Add($"Tarefa '{removedTask.Title}' excluída", Severity.Info, config =>
+        {
+            config.Action = "Desfazer";
+            config.Onclick = async (snackbar) =>
+            {
+                await UndoDeleteTask(removedTask.Id);
+            };
+        });
+
+        MudDialog.Close(DialogResult.Ok(true)); // Fecha após a ação relevante
+    }
+
+    private async Task UndoDeleteTask(Guid taskId)
+    {
+        var restoreResult = await PlannerTaskApiService.RestorePlannerTaskAsync(taskId);
+        if (restoreResult.IsFailure)
+        {
+            Snackbar.Add("Erro ao restaurar a tarefa.", Severity.Error);
+            return;
+        }
+
+        RefreshService.RequestRefresh();
+    }
+
+    private void CloseDialog()
+    {
+        if (_actionExecuted)
+        {
+            MudDialog.Close(DialogResult.Ok(true)); // Fecha o diálogo apenas se houve uma ação relevante
+        }
+        else
+        {
+            MudDialog.Cancel(); // Permite o cancelamento apenas se o usuário clicou no "X"
+        }
+    }
+
+    private string GetButtonText() => PlannerTask.IsCompleted ? "Desmarcar como Concluído" : "Marcar como Concluído";
+
+    private string GetButtonIcon() => PlannerTask.IsCompleted ? Icons.Material.Filled.Close : Icons.Material.Filled.Done;
+
+    private Color GetButtonColor() => PlannerTask.IsCompleted ? Color.Warning : Color.Success;
+}

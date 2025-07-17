@@ -1,0 +1,510 @@
+﻿@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using MudBlazor
+@using PlannerParaLideres.BlazorWasm.Components.PlannerTasksComponents
+@using PlannerParaLideres.BlazorWasm.Components.UserComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.UserServices
+@using PlannerParaLideres.BlazorWasm.Services.RefreshServices
+@using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos
+@using System.IdentityModel.Tokens.Jwt
+@using PlannerParaLideres.Shared.DTOs.UserDtos
+@inherits LayoutComponentBase
+
+@inject ThemeService ThemeService
+@inject NavigationManager Navigation
+@inject IDialogService DialogService
+@inject RefreshService RefreshService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IUserApiService UserApiService
+
+<RadzenComponents />
+<MudThemeProvider Theme="@_theme" IsDarkMode="_isDarkMode" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudLayout>
+
+    <AuthorizeView>
+        <Authorized>
+
+            <!-- AppBar -->
+            <MudAppBar Elevation="1">
+                <!-- Botão para Expandir/Recolher o Drawer -->
+                <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@DrawerToggle" />
+
+                <!-- Logotipo Dinâmico -->
+                <MudImage Src="@LogoSource" Style="height: 80%; width: auto;" Class="ms-4" />
+
+                <MudSpacer />
+
+               
+                <!-- Avatar do usuário -->
+                <MudIconButton OnClick="ToggleProfileMenu">
+                    <MudAvatar Color="Color.Primary" Size="Size.Medium">
+                        @UserInitial
+                    </MudAvatar>
+                </MudIconButton>
+
+                <!-- Overlay invisível para capturar cliques fora -->
+                <MudOverlay Visible="_showProfileMenu" AutoClose="true" OnClosed="CloseProfileMenu" />
+
+                <MudPopover Open="_showProfileMenu"
+                            AnchorOrigin="Origin.BottomRight"
+                            TransformOrigin="Origin.TopRight">
+                    <MudPaper Class="pa-4" Style="width: 300px; text-align: center; border-radius: 12px;">
+
+                        <MudText Typo="Typo.body2">@UserEmail</MudText>
+                        <MudAvatar Color="Color.Primary" Size="Size.Large" Class="mt-4 mb-2">
+                            @UserInitial
+                        </MudAvatar>
+                        <MudText Typo="Typo.h6">Olá, @UserFirstName!</MudText>
+
+
+                        <MudGrid Justify="Justify.SpaceAround" Class="mt-1">
+                            <MudItem>
+                                <MudButton Size="Size.Small" OnClick="OpenSettingsDialog">
+                                    <MudIcon Icon="@Icons.Material.Filled.Settings" Class="mr-1" />
+                                    Configurações
+                                </MudButton>
+                            </MudItem>
+                            <MudItem>
+                                <MudButton Size="Size.Small" OnClick="@Logout">
+                                    <MudIcon Icon="@Icons.Material.Filled.ExitToApp" Class="mr-1" />
+                                    Sair
+                                </MudButton>
+                            </MudItem>
+                        </MudGrid>
+                        <!-- Botão para Alternar Tema -->
+                        <MudButton Variant="MudBlazor.Variant.Text" FullWidth OnClick="@DarkModeToggle" Class="mt-2">
+                            <MudIcon Icon="@DarkLightModeButtonIcon" Class="mr-2" />
+                            @(DarkModeButtonText)
+                        </MudButton>
+                    </MudPaper>
+                </MudPopover>
+            </MudAppBar>
+
+
+            <!-- Overlay invisível para capturar cliques fora -->
+            <MudOverlay Visible="_showQuote" AutoClose="true" OnClosed="CloseQuotePopover" />
+
+            <!-- Popover da Frase do Dia -->
+            <MudPopover Open="_showQuote"
+                        AnchorOrigin="Origin.TopCenter"
+                        TransformOrigin="Origin.TopCenter">
+                <MudPaper Class="pa-3">
+                    <MudGrid Class="d-flex align-items-center">
+                        <!-- Texto da Frase -->
+                        <MudItem xs="11">
+                            <MudText Typo="Typo.subtitle2" Style="font-style: italic; text-align: center;">
+                                @_dailyQuote
+                            </MudText>
+                        </MudItem>
+
+                        <!-- Ícone de Fechar -->
+                        <MudItem xs="1" Class="d-flex justify-content-end">
+                            <MudIconButton Size="Size.Small" Ripple="false" Icon="@Icons.Material.Filled.Close" OnClick="CloseQuotePopover"></MudIconButton>
+                        </MudItem>
+                    </MudGrid>
+                </MudPaper>
+            </MudPopover>
+
+            <!-- Overlay invisível para capturar cliques fora -->
+            <MudOverlay Visible="_showTip" AutoClose="true" OnClosed="CloseTipPopover" />
+
+            <!-- Popover da Dica do Dia -->
+
+            <MudPopover Open="_showTip"
+                        AnchorOrigin="Origin.TopCenter"
+                        TransformOrigin="Origin.TopCenter">
+                <MudPaper Class="pa-3">
+                    <MudGrid Class="d-flex align-items-center">
+                        <!-- Texto da Frase -->
+                        <MudItem xs="11">
+                            <MudText Typo="Typo.subtitle2" Style="font-style: italic; text-align: center;">
+                                @_dailyTip
+                            </MudText>
+                        </MudItem>
+
+                        <!-- Ícone de Fechar -->
+                        <MudItem xs="1" Class="d-flex justify-content-end">
+                            <MudIconButton Size="Size.Small" Ripple="false" Icon="@Icons.Material.Filled.Close" OnClick="CloseTipPopover"></MudIconButton>
+                        </MudItem>
+                    </MudGrid>
+                </MudPaper>
+            </MudPopover>
+
+            <!-- Drawer (Barra Lateral) -->
+
+            <MudDrawer @bind-Open="_drawerOpen"
+                       Elevation="2"
+                       Variant="DrawerVariant.Mini"
+                       ClipMode="DrawerClipMode.Always">
+
+                <MudNavMenu Margin="Margin.Normal">
+
+                    <!-- Add Task -->
+                    <MudNavLink Icon="@Icons.Material.Filled.Add" IconColor="Color.Success" OnClick="OpenCreateTaskDialog">
+                        Criar Tarefa
+                    </MudNavLink>
+
+                    <!-- Dashboard -->
+                    <MudNavLink Icon="@Icons.Material.Filled.Dashboard" OnClick="@(() => NavigateTo("/"))">Dashboard</MudNavLink>
+
+                    <!-- Calendário -->
+                    <MudNavLink Icon="@Icons.Material.Filled.CalendarMonth" OnClick="@(() => NavigateTo("/calendar"))">Calendário</MudNavLink>
+
+                    <!-- Agenda -->
+                    <MudNavLink Icon="@Icons.Material.Filled.EventNote" OnClick="@(() => NavigateTo("/schedule"))">Agenda</MudNavLink>
+
+                    <!-- Check List do Líder -->
+                    <MudNavLink Icon="@Icons.Material.Filled.Checklist" OnClick="@(() => NavigateTo("/pdi-anual"))">PDI Anual</MudNavLink> 
+                    
+                    <!-- Check List do Líder -->
+                    <MudNavLink Icon="@Icons.Material.Filled.Diversity3" OnClick="@(() => NavigateTo("/team-building"))">Team Building</MudNavLink>
+
+                </MudNavMenu>
+
+            </MudDrawer>
+        </Authorized>
+    </AuthorizeView>
+
+    <MudMainContent Class="mt-16 pa-4">
+        @Body
+    </MudMainContent>
+
+</MudLayout>
+
+
+@code {
+    private bool _drawerOpen = false;
+    private bool _isDarkMode = false;
+    private MudTheme? _theme = null;
+
+    private bool _showQuote = false;
+    private bool _showTip = false;
+
+    private string _dailyQuote = "";
+    private string _dailyTip = "";
+
+    private bool _showProfileMenu = false;
+    private string UserInitial = "U";
+    private string UserFirstName = "Usuário";
+    private string UserEmail = "email@exemplo.com";
+
+    private string DarkModeButtonText => _isDarkMode ? "Modo Claro" : "Modo Escuro";
+
+    private string LogoSource => _isDarkMode
+       ? "images/LogoProtagonizeVersoes31.png"
+       : "images/LogoProtagonizeVersoes30.png";
+
+    protected override async Task OnInitializedAsync()
+    {
+        RefreshService.OnRefreshRequested += HandleRefreshRequested; // Inscreve no evento
+        await LoadUserProfile();
+    }
+
+    private async void HandleRefreshRequested()
+    {
+        await LoadUserProfile();
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        RefreshService.OnRefreshRequested -= HandleRefreshRequested; // Remove o evento ao sair da página
+    }
+
+
+    private UpdateUserProfileInputModel userProfileModel = new();
+
+    private async Task LoadUserProfile()
+    {
+        var result = await UserApiService.GetUserProfileAsync();
+
+        if (result.IsSuccess)
+        {
+            userProfileModel = result.Value!;
+
+            if (!string.IsNullOrEmpty(userProfileModel.FirstName))
+            {
+                UserInitial = userProfileModel.FirstName[0].ToString().ToUpper();
+            }
+
+            UserFirstName = userProfileModel.FirstName;
+            UserEmail = userProfileModel.Email;
+        }
+    }
+
+    private void ToggleProfileMenu()
+    {
+        _showProfileMenu = !_showProfileMenu;
+    }
+
+    private void CloseProfileMenu() => _showProfileMenu = false;
+
+    private void NavigateToSettings()
+    {
+        _showProfileMenu = false;
+        Navigation.NavigateTo("/settings");
+    }
+
+    private async Task OpenSettingsDialog()
+    {
+        var parameters = new DialogParameters();
+
+        var options = new MudBlazor.DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Small,
+                FullWidth = true,
+                CloseButton = true
+            };
+
+        var dialogReference = await DialogService.ShowAsync<SettingsDialog>("Configurações", parameters, options);
+    }
+
+    private void Logout()
+    {
+        _showProfileMenu = false;
+        Navigation.NavigateTo("/logout");
+    }
+
+    private List<(string Quote, string Author)> _quotes = new()
+{
+    ("O sucesso é a soma de pequenos esforços repetidos dia após dia.", "Robert Collier"),
+    ("Acredite em si mesmo! Todo líder começa com um pequeno passo.", "Desconhecido"),
+    ("A melhor maneira de prever o futuro é criá-lo.", "Peter Drucker"),
+    ("Não espere por oportunidades extraordinárias. Aproveite as ocasiões comuns e faça com que elas sejam grandes.", "Orison Swett Marden"),
+    ("O único lugar onde o sucesso vem antes do trabalho é no dicionário.", "Vidal Sassoon"),
+    ("A disciplina é a ponte entre metas e realizações.", "Jim Rohn"),
+    ("O fracasso é apenas a oportunidade de começar de novo com mais inteligência.", "Henry Ford"),
+    ("Se você não pode voar, corra. Se você não pode correr, ande. Se você não pode andar, rasteje, mas continue em frente de qualquer maneira.", "Martin Luther King Jr."),
+    ("Pessoas que são loucas o suficiente para pensar que podem mudar o mundo são as que realmente o mudam.", "Steve Jobs"),
+    ("O único limite para o nosso amanhã será as nossas dúvidas de hoje.", "Franklin D. Roosevelt"),
+    ("Grandes líderes não criam seguidores. Eles criam mais líderes.", "Tom Peters"),
+    ("Seja a mudança que você quer ver no mundo.", "Mahatma Gandhi"),
+    ("Coragem não é a ausência do medo, mas a decisão de que algo é mais importante do que o medo.", "Franklin D. Roosevelt"),
+    ("O que você faz faz diferença, e você tem que decidir que tipo de diferença quer fazer.", "Jane Goodall"),
+    ("Nada neste mundo pode substituir a persistência. Talento não pode; nada é mais comum do que homens malsucedidos com talento.", "Calvin Coolidge"),
+    ("O sucesso geralmente vem para aqueles que estão ocupados demais para procurar por ele.", "Henry David Thoreau"),
+    ("Não há segredo para o sucesso. Ele é o resultado de preparação, trabalho duro e aprendizado com o fracasso.", "Colin Powell"),
+    ("Nunca duvide que um pequeno grupo de cidadãos comprometidos pode mudar o mundo. De fato, é a única coisa que já o fez.", "Margaret Mead"),
+    ("Se algo é importante para você, você encontrará um caminho. Se não for, encontrará uma desculpa.", "Ryan Blair"),
+    ("A maneira mais rápida de crescer é cercar-se de pessoas melhores do que você.", "Reid Hoffman")
+};
+
+    private List<string> _tips = new()
+{
+    "Livro: Os 7 Hábitos das Pessoas Altamente Eficazes (Stephen R. Covey) - Um guia prático para produtividade e liderança.",
+    "Livro: A Startup Enxuta (Eric Ries) - Uma abordagem para inovação contínua e desenvolvimento ágil de produtos.",
+    "Livro: O Monge e o Executivo (James C. Hunter) - Uma abordagem transformadora sobre liderança servidora.",
+    "Livro: Mindset (Carol S. Dweck) - Como a mentalidade de crescimento pode transformar sua vida e carreira.",
+    "Livro: Hábitos Atômicos (James Clear) - Estratégias para criar hábitos produtivos e eliminar hábitos ruins.",
+    "Livro: Trabalhe 4 Horas por Semana (Tim Ferriss) - Estratégias para otimizar produtividade e delegar tarefas.",
+    "Livro: Como Fazer Amigos e Influenciar Pessoas (Dale Carnegie) - Técnicas clássicas de comunicação e influência.",
+    "Livro: O Poder do Hábito (Charles Duhigg) - Como os hábitos moldam nosso comportamento e como transformá-los.",
+    "Livro: Empresas Feitas para Vencer (Jim Collins) - Análise de empresas que se tornaram grandes e sustentáveis.",
+    "Livro: A Regra é Não Ter Regras (Reed Hastings e Erin Meyer) - Como a Netflix inovou na cultura corporativa.",
+    "TED TALK: O poder da vulnerabilidade (Brené Brown, 2010) - A importância da vulnerabilidade e da conexão humana.",
+    "TED TALK: Como grandes líderes inspiram ação (Simon Sinek, 2009) - O conceito do 'Golden Circle' e motivação.",
+    "TED TALK: O poder do propósito (Tony Robbins) - Como encontrar seu propósito e aplicá-lo nos negócios.",
+    "TED TALK: O que separa os melhores do resto? (Angela Duckworth) - A importância da garra (grit) para o sucesso.",
+    "TED TALK: Como lidar com o fracasso (Elizabeth Gilbert) - Reflexões sobre superar desafios e seguir em frente.",
+    "TED TALK: Por que alguns têm sucesso e outros não? (Richard St. John) - Os 8 segredos do sucesso.",
+    "Podcast: Liderança Inovadora - Insights sobre como líderes podem inspirar e motivar suas equipes.",
+    "Podcast: The Tim Ferriss Show - Entrevistas com líderes e empreendedores compartilhando insights práticos.",
+    "Podcast: Como manter a motivação diária - Estratégias práticas para manter-se produtivo e inspirado.",
+    "Podcast: HBR IdeaCast - Conteúdos da Harvard Business Review sobre negócios e liderança.",
+    "Filme: O Lobo de Wall Street (2013) - Mostra o impacto da ambição e dos excessos no mundo dos negócios.",
+    "Filme: À Procura da Felicidade (2006) - Baseado em uma história real sobre persistência e superação.",
+    "Filme: O Jogo da Imitação (2014) - A história de Alan Turing e a importância da inovação.",
+    "Filme: Fome de Poder (2016) - A trajetória da ascensão do McDonald's e os desafios da ambição empresarial.",
+    "Filme: A Rede Social (2010) - A origem do Facebook e o impacto das decisões no mundo dos negócios.",
+    "Filme: O Homem que Mudou o Jogo (2011) - Como a análise de dados revolucionou o beisebol, aplicável à liderança.",
+    "Filme: Steve Jobs (2015) - A jornada do fundador da Apple e sua mentalidade de inovação.",
+    "Filme: O Diabo Veste Prada (2006) - Os desafios do mundo corporativo e a importância da resiliência.",
+    "Filme: Coach Carter - Treino para a Vida (2005) - Liderança, disciplina e transformação através do esporte.",
+    "Filme: O Discurso do Rei (2010) - A superação de desafios e o poder da comunicação eficaz.",
+    "Documentário: Inside Bill’s Brain (2019) - A mente de Bill Gates e sua visão sobre inovação e filantropia.",
+    "Documentário: The Last Dance (2020) - A mentalidade vencedora de Michael Jordan e sua liderança no basquete.",
+    "Documentário: Jiro Dreams of Sushi (2011) - O impacto da disciplina e da busca pela excelência.",
+    "Documentário: Abstract: The Art of Design (Netflix) - Como designers influenciam inovação e criatividade.",
+    "Documentário: Becoming Warren Buffett (2017) - A história e os princípios do megainvestidor Warren Buffett.",
+    "Documentário: Elon Musk: The Real Life Iron Man - A trajetória de um dos maiores empreendedores da atualidade.",
+    "Dica Rápida: Reserve 15 minutos do seu dia para refletir sobre suas conquistas e desafios.",
+    "Dica Rápida: Comece seu dia definindo três prioridades essenciais para manter o foco.",
+    "Dica Rápida: Antes de dormir, planeje três tarefas essenciais para o dia seguinte.",
+    "Dica Rápida: Escreva diariamente três coisas pelas quais você é grato para melhorar seu foco e bem-estar.",
+    "Dica Rápida: Aprenda algo novo por dia, nem que seja um conceito simples. Pequenos aprendizados geram grandes progressos."
+};
+
+
+    private void ToggleQuotePopover()
+    {
+        _showTip = false;
+        LoadDailyQuote();
+        _showQuote = !_showQuote;
+    }
+    private void CloseQuotePopover() => _showQuote = false;
+
+    private void ToggleTipPopover()
+    {
+        _showQuote = false;
+        LoadDailyTip();
+        _showTip = !_showTip;
+    }
+    private void CloseTipPopover() => _showTip = false;
+
+    private void DrawerToggle()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+
+    private void NavigateTo(string route)
+    {
+        _drawerOpen = false; // Fecha o Drawer
+        Navigation.NavigateTo(route); // Navega para a rota
+    }
+
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+
+        _theme = new()
+            {
+                PaletteLight = _lightPalette,
+                PaletteDark = _darkPalette,
+                LayoutProperties = new LayoutProperties()
+            };
+
+        // Define o tema inicial
+        ThemeService.SetTheme("material");
+
+        // Carrega a frase do dia (mockado por enquanto)
+        LoadDailyQuote();
+        LoadDailyTip();
+    }
+
+    private void LoadDailyQuote()
+    {
+        var random = new Random();
+        var randomQuote = _quotes[random.Next(_quotes.Count)];
+        _dailyQuote = $"{randomQuote.Quote} — {randomQuote.Author}";
+    }
+
+    private void LoadDailyTip()
+    {
+        var random = new Random();
+        _dailyTip = _tips[random.Next(_tips.Count)];
+    }
+
+    private void DarkModeToggle()
+    {
+        _isDarkMode = !_isDarkMode;
+        _drawerOpen = false; // Fecha o Drawer
+                             // Alterna entre os temas usando o ThemeService
+        if (_isDarkMode)
+        {
+            ThemeService.SetTheme("material-dark");
+        }
+        else
+        {
+            ThemeService.SetTheme("material");
+        }
+    }
+
+    private async Task OpenCreateTaskDialog()
+    {
+        var now = DateTime.Now;
+        var nextHour = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0).AddHours(1);
+       
+        var parameters = new DialogParameters
+
+    {
+        { "plannerTaskInputModel", new PlannerTaskInputModel
+            {
+                StartDate = DateTime.Today,    
+                StartTime = nextHour.TimeOfDay,
+                EndTime = nextHour.AddHours(1).TimeOfDay,
+                Color = MudBlazor.Colors.DeepPurple.Default,
+            }
+        }
+    };
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<CreateTaskDialog>(null, parameters, options);
+
+        var result = await dialogReference.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            RefreshService.RequestRefresh();
+        }
+
+    }
+
+
+    private readonly PaletteLight _lightPalette = new()
+        {
+            Primary = "#4340D2", // Cor Primária do Radzen
+
+            Secondary = "#AD1357", // Cor Secundária do Radzen
+
+            Background = "#FAFAFA", // Fundo geral (Base 50)
+            Surface = "#FFFFFF", // Fundo dos Cards (Base Light)
+
+            AppbarBackground = "#FFFFFF", // Fundo da AppBar (Branco)
+            AppbarText = "#212121", // Texto da AppBar (Base 900)
+
+            DrawerBackground = "#FFFFFF", // Fundo do Drawer (Branco)
+            DrawerText = "#212121", // Texto do Drawer (Base 900)
+            DrawerIcon = "#4340D2", // Ícones do Drawer (Cor primária)
+
+            TextPrimary = "#212121", // Cor principal do texto (Base 900)
+            TextSecondary = "#616161", // Cor secundária do texto (Base 700)
+            TextDisabled = "#9AA0A6", // Cor do texto desabilitado (Cinza Claro)
+
+            Success = "#1B5E20", // Verde de sucesso
+
+            Warning = "#FFA726", // Amarelo de atenção
+
+            Error = "#B71B1B", // Vermelho de erro
+
+            Info = "#0D47A1", // Azul de informação
+
+            Divider = "#E0E0E0", // Linhas divisórias (Base 300)
+            LinesDefault = "#DADCE0", // Linhas padrão
+            TableLines = "#E8EAED", // Linhas de tabela
+
+            OverlayLight = "#FFFFFF80" // Sobreposição leve (Transparente branco)
+        };
+    private readonly PaletteDark _darkPalette = new()
+        {
+            Primary = "#bb86fc", // Roxo (Radzen Primary)
+            Secondary = "#01a299", // Verde-Azul (Radzen Secondary)
+            Background = "#121212", // Fundo escuro
+            Surface = "#1e1e1e", // Superfície escura
+            AppbarBackground = "#252525", // Cinza escuro
+            AppbarText = "#ffffff", // Branco
+            DrawerBackground = "#252525", // Cinza escuro
+            DrawerText = "#ffffff", // Branco
+            DrawerIcon = "#bb86fc", // Roxo
+            TextPrimary = "#ffffff", // Branco
+            TextSecondary = "#a0a0a0", // Cinza médio
+            TextDisabled = "#858585", // Cinza claro
+            Success = "#4caf50", // Verde
+            Warning = "#ff9800", // Laranja
+            Error = "#f44336", // Vermelho
+            Info = "#2196f3", // Azul
+            Divider = "#333333", // Cinza escuro
+            LinesDefault = "#383838", // Linhas padrão
+            TableLines = "#3C4043", // Linhas de tabela
+            OverlayLight = "#12121280" // Sobreposição leve
+        };
+
+    public string DarkLightModeButtonIcon => _isDarkMode switch
+    {
+        true => Icons.Material.Rounded.LightMode,
+        false => Icons.Material.Outlined.DarkMode,
+    };
+}

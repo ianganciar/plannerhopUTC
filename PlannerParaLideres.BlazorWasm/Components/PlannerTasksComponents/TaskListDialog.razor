@@ -1,0 +1,130 @@
+﻿@using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos
+@inject IDialogService DialogService
+
+<MudDialog>
+
+    <TitleContent>
+        <MudGrid Class="d-flex justify-end" Style="margin-top: 5px; margin-right: 10px;">
+           
+            <MudIconButton Icon="@Icons.Material.Filled.Close"
+                           Color="Color.Default"
+                           OnClick="CloseDialog"
+                           Size="Size.Medium" />
+        </MudGrid>
+    </TitleContent>
+
+    <DialogContent>
+
+        @if (Tasks is not null && Tasks.Count != 0)
+        {
+            <MudList Dense="true" T="PlannerTaskViewModel">
+                @foreach (var task in Tasks)
+                {
+                    <MudListItem T="PlannerTaskViewModel" OnClick="@(() => OpenTaskDetails(task))" Style="@GetTaskStyle(task)">
+                        <MudText Typo="Typo.body1">@task.Title</MudText>
+                    </MudListItem>
+                }
+            </MudList>
+        }
+        else {
+            <MudText>Nenhuma Tarefa</MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => AddTaskForSelectedDate())">Adicionar Tarefa</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public List<PlannerTaskViewModel> Tasks { get; set; } = new();
+
+    [Parameter]
+    public EventCallback OnTaskUpdated { get; set; }
+
+    [Parameter]
+    public Guid? MonthFocusId { get; set; }
+
+    [Parameter] 
+    public Guid? ChecklistItemId { get; set; }
+
+    [Parameter]
+    public Guid? YearFocusId { get; set; }
+
+    private async Task OpenTaskDetails(PlannerTaskViewModel task)
+    {
+        var parameters = new DialogParameters
+        {
+            { "PlannerTask", task }
+        };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<TaskDetailsDialog>("Detalhes da Tarefa", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        // Após editar uma tarefa no TaskDetailsDialog, recarrega o calendário
+        if (result is { Canceled: false })
+        {
+            await OnTaskUpdated.InvokeAsync();
+            MudDialog.Close(); // Fecha o diálogo
+        }
+    }
+
+    private async Task AddTaskForSelectedDate()
+    {
+        var taskDate = Tasks.FirstOrDefault(t => t.StartDateTime.HasValue)?.StartDate ?? DateTime.Today;
+
+        var now = DateTime.Now;
+        var nextHour = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0).AddHours(1);
+
+
+        var parameters = new DialogParameters
+        {
+            { "plannerTaskInputModel", new PlannerTaskInputModel
+                {
+                StartDate = taskDate,
+                StartTime = nextHour.TimeOfDay,
+                EndTime = nextHour.AddHours(1).TimeOfDay,
+                Color = MudBlazor.Colors.DeepPurple.Default,
+                MonthFocusId = MonthFocusId.HasValue ? MonthFocusId : null,
+                YearFocusId = YearFocusId.HasValue ? YearFocusId :null,
+                LeaderMonthlyChecklistItemId = ChecklistItemId.HasValue ? ChecklistItemId :null
+                }
+            }
+        };
+
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<CreateTaskDialog>("Criar Nova Tarefa", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        // Após criar uma tarefa, recarrega o calendário
+        if (result != null && !result.Canceled)
+        {
+            await OnTaskUpdated.InvokeAsync();
+            MudDialog.Close(); // Fecha o diálogo
+        }
+    }
+
+
+    private void CloseDialog()
+    {
+        MudDialog.Cancel();
+    }
+
+    private string GetTaskStyle(PlannerTaskViewModel task)
+    {
+        var style = $"background-color: {task.Color}; color: white; padding: 8px; border-radius: 4px; margin-bottom: 8px;";
+
+        if (task.IsCompleted)
+        {
+            style += " text-decoration: line-through; opacity: 0.5;";
+        }
+
+        return style;
+    }
+}

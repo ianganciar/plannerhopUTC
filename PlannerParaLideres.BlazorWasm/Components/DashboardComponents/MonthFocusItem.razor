@@ -1,0 +1,39 @@
+﻿@using PlannerParaLideres.BlazorWasm.Components.MonthFocusComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.MonthFocusServices
+@using PlannerParaLideres.Shared.DTOs.MonthFocusDtos
+@inject IDialogService DialogService
+@inject IMonthFocusApiService MonthFocusApiService
+@inject ISnackbar Snackbar
+
+<MudListItem T="MonthFocusViewModel" OnClick="@(() => OpenMonthFocusDialog(MonthFocus))" Style="@GetFocusItemStyle()">
+    <MudText Typo="Typo.body1"
+             Class="ms-4"
+             Style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">
+        @MonthFocus.Title
+    </MudText>
+</MudListItem>
+
+@code {
+    [Parameter] public MonthFocusViewModel MonthFocus { get; set; } = default!;
+    [Parameter] public EventCallback OnFocusUpdated { get; set; }
+
+    private async Task OpenMonthFocusDialog(MonthFocusViewModel monthFocus)
+    {
+        var parameters = new DialogParameters
+        {
+            { "Focus", new MonthFocusInputModel { Title = monthFocus.Title, ReferenceDate = monthFocus.ReferenceDate } },
+            { "Tasks", MonthFocus.PlannerTasks},
+            { "MonthFocusId", monthFocus.Id }
+        };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<MonthFocusDialog>("Editar Foco do Mês", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        await OnFocusUpdated.InvokeAsync(); // Atualiza a lista após edição/exclusão
+
+    }
+
+    private string GetFocusItemStyle() => "background-color: #EA4335; color: white; padding: 4px 8px; border-radius: 4px; margin-bottom: 4px;";
+}

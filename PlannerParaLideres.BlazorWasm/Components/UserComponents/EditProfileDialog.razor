@@ -1,0 +1,79 @@
+﻿@using PlannerParaLideres.BlazorWasm.Services.ApiServices.UserServices
+@using PlannerParaLideres.Shared.DTOs.UserDtos
+@using FluentValidation
+@using PlannerParaLideres.Shared.Validators.UserValidators
+
+@inject IUserApiService UserApiService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="form" Model="@editProfileModel" Validation="@(editProfileValidator.ValidateValue)">
+            <MudTextField @bind-Value="editProfileModel.FirstName"
+            Label="Nome"
+            For="@(() => editProfileModel.FirstName)"
+            Immediate="true" />
+
+            <MudTextField @bind-Value="editProfileModel.LastName"
+            Label="Sobrenome"
+            For="@(() => editProfileModel.LastName)"
+            Immediate="true" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Primary" OnClick="SaveProfileChanges" Disabled="@isLoading">
+            Salvar
+        </MudButton>
+        <MudButton OnClick="CloseDialog">Cancelar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = new();
+
+    private MudForm form = new();
+    private UpdateUserProfileNames editProfileModel = new();
+    private UpdateUserProfileNamesValidator editProfileValidator = new();
+    private bool isLoading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await UserApiService.GetUserProfileAsync();
+
+        if (result.IsSuccess)
+        {
+            editProfileModel.FirstName  = result.Value!.FirstName;
+            editProfileModel.LastName = result.Value!.LastName;
+        }
+        else
+        {
+            Snackbar.Add("Erro ao carregar perfil do usuário.", MudBlazor.Severity.Error);
+        }
+    }
+
+    private async Task SaveProfileChanges()
+    {
+        isLoading = true;
+        await form.Validate();
+
+        if (form.IsValid)
+        {
+            var result = await UserApiService.UpdateProfileNamesAsync(editProfileModel);
+
+            if (result.IsSuccess)
+            {
+                Snackbar.Add("Perfil atualizado com sucesso!", MudBlazor.Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                Snackbar.Add("Erro ao atualizar perfil.", MudBlazor.Severity.Error);
+            }
+        }
+
+        isLoading = false;
+    }
+
+    private void CloseDialog() => MudDialog.Cancel();
+}

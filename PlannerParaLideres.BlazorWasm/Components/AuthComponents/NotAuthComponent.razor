@@ -1,0 +1,15 @@
+﻿@using PlannerParaLideres.BlazorWasm.Services.AuthServices
+@inject NavigationManager Navigation
+@inject IAuthService AuthService
+
+<MudAlert Severity="Severity.Warning">Você não está autorizado a acessar esta página. Redirecionando para login...</MudAlert>
+
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await AuthService.MarkUserAsLoggedOut();
+        await Task.Delay(3000);
+        Navigation.NavigateTo("/login", forceLoad: true);
+    }
+}

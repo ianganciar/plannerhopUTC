@@ -1,0 +1,371 @@
+﻿@page "/calendar"
+@using Microsoft.AspNetCore.Components.Authorization
+@using PlannerParaLideres.BlazorWasm.Components.AuthComponents
+@using PlannerParaLideres.BlazorWasm.Components.PlannerTasksComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.PlannerTaskServices
+@using PlannerParaLideres.BlazorWasm.Services.RefreshServices
+@using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos
+@using System.Globalization
+
+@inject IDialogService DialogService
+@inject IPlannerTaskApiService PlannerTaskApiService
+@inject ISnackbar Snackbar
+@inject RefreshService RefreshService
+@inject NavigationManager Navigation
+
+<AuthorizeView>
+    <Authorized>
+
+        @if (isLoading)
+        {
+            <MudCard>
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+
+
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudGrid Class="mt-4" Justify="Justify.SpaceBetween">
+
+                            <MudSkeleton Height="30px" SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Width="10%" />
+                            <MudSkeleton Height="30px" SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Width="20%" />
+                            <MudSkeleton Height="30px" SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Width="60%" />
+                        </MudGrid>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Animation="Animation.Pulse" Style="height: calc(100vh - 180px); width: 100%;" />
+
+            </MudCard>
+        }
+        else
+        {
+            <RadzenScheduler TItem="PlannerTaskViewModel"
+                             @ref="scheduler"
+                             DaySelect="OnDaySelect"
+                             style="height: calc(100vh - 110px);"
+                             Data="@_tasks"
+                             SelectedIndex="@selectedIndex"
+                             StartProperty="StartDateTime"
+                             LoadData="OnLoadData"
+                             EndProperty="EndDateTime"
+                             TextProperty="Title"
+                             TodayText="Hoje"
+                             NextText="Próximo"
+                             PrevText="Anterior"
+                             Date="@selectedDate"
+                             MoreSelect="OnMoreSelect"
+                             SlotRender="OnSlotRender"
+                             SlotSelect="OnSlotSelect"
+                             AppointmentSelect="OnAppointmentSelect"
+                             AppointmentRender="OnAppointmentRender"
+                             AppointmentMove="OnAppointmentMove">
+                <RadzenYearPlannerView Text="Anual" />
+                <RadzenMonthView MoreText="+ {0} Tarefas" Text="Mensal" />
+                <RadzenWeekView HeaderFormat="dd ddd" TimeFormat="HH:mm" StartTime="@(TimeSpan.FromHours(0))" EndTime="@(TimeSpan.FromHours(24))" Text="Semanal" />
+                <RadzenMultiDayView NumberOfDays="@sliderNumberOfDays" AdvanceDays="@sliderAdvanceDays" Text="Multi-Dia" TimeFormat="HH:mm" StartTime="@(TimeSpan.FromHours(0))" EndTime="@(TimeSpan.FromHours(24))" MinutesPerSlot="30" />
+                <RadzenDayView @ref="dayView" MinutesPerSlot="15" TimeFormat="HH:mm" StartTime="@(TimeSpan.FromHours(0))" EndTime="@(TimeSpan.FromHours(24))" Text="Diária" />
+                <RadzenYearTimelineView Text="Timeline" />
+            </RadzenScheduler>
+        }
+    </Authorized>
+
+    <NotAuthorized>
+        <NotAuthComponent />
+    </NotAuthorized>
+</AuthorizeView>
+
+
+@code {
+    private bool isLoading = true;
+
+    private RadzenScheduler<PlannerTaskViewModel> scheduler = default!;
+    private List<PlannerTaskViewModel> _tasks = new();
+
+    private int sliderNumberOfDays { get; set; } = 3; // Valor padrão do número de dias na visão "Multi-Dia"
+    private int sliderAdvanceDays { get; set; } = 1; // Valor padrão do avanço de dias na visão "Multi-Dia"
+
+
+    private RadzenDayView dayView = default!;
+    private int selectedIndex = 1; // Começa na visão mensal
+    private DateTime selectedDate = DateTime.Today;
+
+    protected override async Task OnInitializedAsync()
+    {
+        RefreshService.OnRefreshRequested += HandleRefreshRequestedWrapper; // Inscreve no evento
+        await Task.CompletedTask; // Garante que o método seja realmente assíncrono
+
+        await LoadTasksAsync();
+
+    }
+
+    private async Task LoadTasksAsync()
+    {
+        isLoading = true;
+        var result = await PlannerTaskApiService.GetPlannerTasksAsync(DateTime.Today.AddMonths(-1), DateTime.Today.AddMonths(1));
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _tasks = result.Value;
+        }
+
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    private async Task OnDaySelect(SchedulerDaySelectEventArgs args)
+    {
+        selectedDate = args.Day;
+        await ChangeView(dayView); // Muda para visão diária
+    }
+
+    private async Task ChangeView(ISchedulerView view)
+    {
+        if (scheduler != null)
+        {
+            await scheduler.SelectView(view);
+            StateHasChanged(); // Força renderização para garantir que a mudança seja refletida
+        }
+    }
+
+    // Função wrapper síncrona para o evento
+    private void HandleRefreshRequestedWrapper()
+    {
+        _ = HandleRefreshRequested(); // Executa sem bloquear a UI
+    }
+
+    private async Task HandleRefreshRequested()
+    {
+        await scheduler.Reload();
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        RefreshService.OnRefreshRequested -= HandleRefreshRequestedWrapper; // Remove o evento ao sair da página
+    }
+
+    private async Task OnLoadData(SchedulerLoadDataEventArgs args)
+    {
+        var result = await PlannerTaskApiService.GetPlannerTasksAsync(args.Start, args.End);
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _tasks = result.Value.Select(x => x).ToList();
+        }
+
+        else
+        {
+            _tasks = new(); // Garante que a lista esteja vazia
+        }
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    private string GetFormattedDate(DateTime? dateTime)
+    {
+        if (dateTime == null) return string.Empty;
+
+        return dateTime.Value.ToString("Dddd, dd 'de' MMMM 'às' HH:mm", CultureInfo.CurrentCulture);
+    }
+
+    private async Task OnMoreSelect(SchedulerMoreSelectEventArgs args)
+    {
+        args.PreventDefault();
+
+        var tasks = args.Appointments
+            .Select(t => t.Data as PlannerTaskViewModel)
+            .Where(t => t != null)
+            .ToList();
+
+        var parameters = new DialogParameters
+    {
+        { "Tasks", tasks },
+        { "OnTaskUpdated", EventCallback.Factory.Create(this, ReloadScheduler) }
+    };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<TaskListDialog>($"{args.Start:dd/MM/yyyy - dddd}", parameters, options);
+
+
+    }
+
+    private async Task ReloadScheduler()
+    {
+        await scheduler.Reload();
+    }
+
+    void OnSlotRender(SchedulerSlotRenderEventArgs args)
+    {
+        // Obtém a data central da exibição (geralmente próxima ao primeiro dia do mês principal)
+        var displayedMonth = args.View.StartDate.AddDays(15).Month;
+        var displayedYear = args.View.StartDate.AddDays(15).Year;
+
+        if (args.View.Text == "Mensal")
+        {
+            // Se o dia do slot NÃO for do mês principal, altera a aparência
+            if (args.Start.Month != displayedMonth || args.Start.Year != displayedYear)
+            {
+                args.Attributes["style"] = "background: rgba(150, 150, 150, 0.3); color: rgba(0, 0, 0, 0.2);";
+
+
+            }
+        }
+        if (args.View.Text == "Mensal" && args.Start.Date == DateTime.Today)
+        {
+            args.Attributes["style"] = "background: rgba(103, 58, 183, 0.2);";
+        }
+
+        if (args.View.Text == "Semanal" && args.Start.Date == DateTime.Today)
+        {
+            args.Attributes["style"] = "background: rgba(103, 58, 183, 0.2);";
+        }
+        if (args.View.Text == "Diária" && args.Start.Date == DateTime.Today)
+        {
+            args.Attributes["style"] = "background: rgba(103, 58, 183, 0.2);";
+        }
+        if (args.View.Text == "Planner" && args.Start.Date == DateTime.Today)
+        {
+            args.Attributes["style"] = "background: rgba(103, 58, 183, 0.2);";
+        }
+        if (args.View.Text == "Timeline" && args.Start.Date == DateTime.Today)
+        {
+            args.Attributes["style"] = "background: rgba(103, 58, 183, 0.2);";
+        }
+
+        if (args.View.Text == "Multi-Dia" && args.Start.Date == DateTime.Today)
+        {
+            args.Attributes["style"] = "background: rgba(103, 58, 183, 0.2);";
+        }
+
+    }
+
+    private async Task OnAppointmentMove(SchedulerAppointmentMoveEventArgs args)
+    {
+        if (args.Appointment.Data is PlannerTaskViewModel draggedTask)
+        {
+            // Ajusta os horários com o deslocamento
+            draggedTask.StartDateTime = draggedTask.StartDateTime + args.TimeSpan;
+            draggedTask.EndDateTime = draggedTask.EndDateTime + args.TimeSpan;
+
+            // Atualiza propriedades derivadas (essencial!)
+            draggedTask.StartDate = draggedTask.StartDateTime!.Value.Date;
+            draggedTask.StartTime = draggedTask.StartDateTime?.TimeOfDay;
+            draggedTask.EndDate = draggedTask.EndDateTime?.Date;
+            draggedTask.EndTime = draggedTask.EndDateTime?.TimeOfDay;
+
+            var isAllDay = draggedTask.StartDateTime?.TimeOfDay == TimeSpan.Zero &&
+                           draggedTask.EndDateTime?.Date == draggedTask.StartDateTime?.Date.AddDays(1) &&
+                           draggedTask.EndDateTime?.TimeOfDay == TimeSpan.Zero;
+
+            if (isAllDay)
+            {
+                draggedTask.EndDateTime?.Date.AddTicks(-1);
+            }
+
+            var updateModel = new PlannerTaskInputModel
+                {
+                    Title = draggedTask.Title,
+                    StartDate = draggedTask.StartDate,
+                    StartTime = draggedTask.StartTime,
+                    EndDate = draggedTask.EndDate,
+                    EndTime = draggedTask.EndTime,
+                    Color = draggedTask.Color,
+                    Description = draggedTask.Description,
+                    IsCompleted = draggedTask.IsCompleted,
+                    AllDay = isAllDay,
+                    Priority = draggedTask.Priority,
+                    TaskType = draggedTask.TaskType
+                };
+
+            var result = await PlannerTaskApiService.UpdatePlannerTaskAsync(draggedTask.Id, updateModel);
+
+            if (result.IsFailure)
+            {
+                Snackbar.Add("Erro ao atualizar a tarefa.", Severity.Error);
+
+                // Reverte a movimentação em caso de erro
+                draggedTask.StartDateTime -= args.TimeSpan;
+                draggedTask.EndDateTime -= args.TimeSpan;
+            }
+
+            await scheduler.Reload();
+        }
+    }
+
+    private async Task OnAppointmentSelect(SchedulerAppointmentSelectEventArgs<PlannerTaskViewModel> args)
+    {
+
+        var parameters = new DialogParameters
+    {
+        { "PlannerTask", args.Data }
+    };
+
+        var options = new MudBlazor.DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var dialogReference = await DialogService.ShowAsync<TaskDetailsDialog>("Detalhes da Tarefa", parameters, options);
+
+        var result = await dialogReference.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            await scheduler.Reload();
+        }
+
+    }
+
+    private void OnAppointmentRender(SchedulerAppointmentRenderEventArgs<PlannerTaskViewModel> args)
+    {
+        // Define a cor do item com base na tarefa e ajusta o estilo para tarefas concluídas
+        var style = $"background-color: {args.Data.Color}; color: white; border-radius: 4px; padding: 4px;";
+
+        if (args.Data.IsCompleted)
+        {
+            style += " text-decoration: line-through; opacity: 0.5;";
+        }
+
+        args.Attributes["style"] = style;
+    }
+
+    private async Task OnSlotSelect(SchedulerSlotSelectEventArgs args)
+    {
+        args.PreventDefault();
+
+
+        var plannerTaskInputModel = new PlannerTaskInputModel
+            {
+                StartDate = args.Start.Date,
+                StartTime = args.Start.TimeOfDay,
+                EndTime = args.End.TimeOfDay,
+                Color = MudBlazor.Colors.DeepPurple.Default,
+            };
+
+        // Ajusta eventos de dia inteiro corretamente sem avançar a data
+        if (args.End.Date == args.Start.Date.AddDays(1) && args.Start.TimeOfDay == TimeSpan.Zero && args.End.TimeOfDay == TimeSpan.Zero)
+        {
+            plannerTaskInputModel.StartTime = null;
+            plannerTaskInputModel.EndTime = null;
+            plannerTaskInputModel.AllDay = true;
+        }
+
+        await OpenCreateTaskDialog(plannerTaskInputModel);
+
+    }
+
+    private async Task OpenCreateTaskDialog(PlannerTaskInputModel model)
+    {
+        var parameters = new DialogParameters
+    {
+        {"plannerTaskInputModel", model}
+    };
+        var options = new MudBlazor.DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+        var dialogReference = await DialogService.ShowAsync<CreateTaskDialog>(null, parameters, options);
+
+        var result = await dialogReference.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            RefreshService.RequestRefresh();
+        }
+
+    }
+
+}

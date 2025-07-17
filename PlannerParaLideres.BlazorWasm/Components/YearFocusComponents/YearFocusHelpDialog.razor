@@ -1,0 +1,42 @@
+﻿@inherits ComponentBase
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.h6" GutterBottom="true">Método H-O-P para definir seu PDI Anual</MudText>
+
+        <MudText Typo="Typo.subtitle2" GutterBottom="true">
+            <b>H - Human</b>
+        </MudText>
+        <MudText Typo="Typo.body2">
+            - Quais serão as áreas de foco e comportamentos que irei trabalhar no meu desenvolvimento como Líder??<br />
+            - Como você pretende fazer isso na prática? Quais ações ou hábitos quer adotar?(Crie tarefas relacionadas)<br />           
+        </MudText>
+
+        <MudDivider Class="my-2" />
+
+        <MudText Typo="Typo.subtitle2" GutterBottom="true">
+            <b>O - Organizational</b>
+        </MudText>
+        <MudText Typo="Typo.body2">
+            - Quais serão as áreas de foco que irei trabalhar no desenvolvimento do meu time?<br />
+            - Que tipo de ações você pode tomar para apoiar o desenvolvimento do seu time?(Crie tarefas relacionadas)<br />
+        </MudText>
+
+        <MudDivider Class="my-2" />
+
+        <MudText Typo="Typo.subtitle2" GutterBottom="true">
+            <b>P - Performance</b>
+        </MudText>
+        <MudText Typo="Typo.body2">
+            - Quais são as minhas metas e projetos anuais para o negócio?<br />
+            - Quais serão suas estratégias para entregar esses resultados com qualidade?(Crie tarefas relacionadas)<br />
+        </MudText>
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Close()">Fechar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] MudDialogInstance MudDialog { get; set; } = default!;
+}

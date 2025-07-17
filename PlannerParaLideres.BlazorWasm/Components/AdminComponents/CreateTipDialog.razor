@@ -1,0 +1,99 @@
+﻿@using PlannerParaLideres.Shared.DTOs.TipDtos
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudForm Spacing="2" @ref="form" Model="@InputModel">
+            <MudFocusTrap>
+                <MudTextField @bind-Value="InputModel.Title"
+                              Label="Título"
+                              For="@(() => InputModel.Title)"
+                              Immediate="true"
+                              Required="true"
+                              Disabled="@isLoading" />
+
+                <MudSelect T="TipTypeEnum"
+                           @bind-Value="InputModel.TipType"
+                           Label="Tipo de Dica"
+                           For="@(() => InputModel.TipType)"
+                           Required="true"
+                           Disabled="@isLoading"
+                           Class="mt-2">
+                    @foreach (var type in Enum.GetValues<TipTypeEnum>())
+                    {
+                        <MudSelectItem Value="@type">@type.ToString()</MudSelectItem>
+                    }
+                </MudSelect>
+
+                <MudDatePicker @bind-Date="ReferenceDateNullable"
+                               Label="Data de Referência"
+                               For="@(() => ReferenceDateNullable)"
+                               PickerVariant="PickerVariant.Inline"
+                               OpenTo="OpenTo.Year"
+                               ShowToolbar="false"
+                               Adornment="Adornment.None"
+                               DateFormat="dd/MM/yyyy"
+                               Disabled="@isLoading"
+                               Class="mt-2" />
+            </MudFocusTrap>
+        </MudForm>
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton Color="Color.Primary"
+                   OnClick="Save"
+                   Disabled="@isLoading"
+                   Variant="MudBlazor.Variant.Filled">
+            Criar Dica
+        </MudButton>
+        <MudButton OnClick="Cancel">
+            Cancelar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public TipInputModel InputModel { get; set; } = new();
+
+    [Parameter]
+    public EventCallback<TipInputModel> OnSaved { get; set; }
+
+
+    private DateTime? ReferenceDateNullable
+    {
+        get => InputModel.ReferenceDate;
+        set
+        {
+            if (value.HasValue)
+                InputModel.ReferenceDate = value.Value;
+        }
+    }
+
+    private MudForm form = new();
+    private bool isLoading = false;
+
+    private async Task Save()
+    {
+        isLoading = true;
+
+        await form.Validate();
+
+        if (form.IsValid)
+        {
+            await OnSaved.InvokeAsync(InputModel);
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        else
+        {
+            Snackbar.Add("Por favor, preencha todos os campos obrigatórios.", Severity.Warning);
+        }
+
+        isLoading = false;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

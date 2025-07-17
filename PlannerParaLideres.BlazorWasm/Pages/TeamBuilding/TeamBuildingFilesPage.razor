@@ -1,0 +1,110 @@
+﻿@page "/team-building"
+
+@using PlannerParaLideres.BlazorWasm.Components.AuthComponents
+@using PlannerParaLideres.BlazorWasm.Services.ApiServices.TeamBuildingFileServices
+@using PlannerParaLideres.Shared.DTOs.TeamBuildingFileDtos
+@inject ITeamBuildingFileApiService FileService
+@inject ISnackbar Snackbar
+
+<AuthorizeView>
+    <Authorized>
+
+<MudPaper Class="pa-4 mx-auto mt-6" MaxWidth="700px" Elevation="4">
+
+    <MudText Typo="Typo.h5" Class="mb-4">Sugestões de Team Building</MudText>
+
+            <MudDatePicker @bind-Date="_selectedYear"
+                           Label="Ano"
+                           OpenTo="OpenTo.Year"
+                           DateFormat="yyyy"
+                           ShowToolbar="false"
+                           Class="mb-2"
+                           FixMonth="1"
+                           FixDay="1"
+                           Variant="MudBlazor.Variant.Outlined"
+                           Adornment="Adornment.None" />
+
+    <MudSelect T="int" @bind-Value="_selectedMonth" Label="Selecione o mês" Variant="MudBlazor.Variant.Outlined" Dense="true" Class="mb-4">
+        @foreach (var month in _months)
+        {
+            <MudSelectItem Value="@month.Value">@month.Label</MudSelectItem>
+        }
+    </MudSelect>
+
+    <MudButton Variant="MudBlazor.Variant.Filled" Color="Color.Primary" OnClick="LoadFilesAsync" Disabled="_isLoading || _selectedMonth == 0">
+        Buscar Arquivos
+    </MudButton>
+
+    @if (_isLoading)
+    {
+        <MudProgressCircular Indeterminate Color="Color.Primary" Class="mt-4" />
+    }
+    else if (_files?.Any() == true)
+    {
+        <MudGrid Class="mt-4">
+            @foreach (var file in _files)
+            {
+                <MudItem xs="12" sm="6">
+                    <MudCard Elevation="3">
+                        <MudCardContent>
+                            <MudText Typo="Typo.subtitle1" Class="mb-1">@file.Title</MudText>
+                            <MudText Typo="Typo.caption">Referência: @file.ReferenceDate.ToString("MMMM yyyy")</MudText>
+                        </MudCardContent>
+                        <MudCardActions Class="d-flex justify-end">
+                            <MudButton Href="@file.FileUrl"
+                            Target="_blank"
+                            StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                            Color="Color.Primary"
+                            Variant="MudBlazor.Variant.Filled">
+                                Visualizar PDF
+                            </MudButton>
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+    else if (_files != null)
+    {
+        <MudText Class="mt-4">Nenhum arquivo encontrado para o mês selecionado.</MudText>
+    }
+</MudPaper>
+
+    </Authorized>
+    <NotAuthorized>
+        <NotAuthComponent />
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private int _selectedMonth = DateTime.Now.Month; // ✅ Define mês atual como selecionado
+    private List<TeamBuildingFileViewModel>? _files;
+    private bool _isLoading = false;
+
+    private readonly List<(int Value, string Label)> _months = Enumerable.Range(1, 12)
+        .Select(i => (i, new DateTime(1, i, 1).ToString("MMMM")))
+        .ToList();
+
+    private DateTime? _selectedYear = DateTime.Now;
+
+
+    private async Task LoadFilesAsync()
+    {
+        _isLoading = true;
+        _files = null;
+
+        var referenceDate = new DateTime(_selectedYear!.Value.Year, _selectedMonth, 1);
+        var result = await FileService.GetFilesByMonthAsync(referenceDate);
+
+        if (result.IsSuccess)
+        {
+            _files = result.Value;
+        }
+        else
+        {
+            Snackbar.Add(result.Error ?? "Erro ao buscar arquivos.", Severity.Error);
+        }
+
+        _isLoading = false;
+    }
+}
