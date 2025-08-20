@@ -32,7 +32,7 @@ public class PlannerTaskInputModelValidator : AbstractValidator<PlannerTaskInput
 
 
         RuleFor(e => e.Description)
-            .MaximumLength(300).WithMessage("A descrição não pode ter mais de 300 caracteres.");
+            .MaximumLength(1000).WithMessage("A descrição não pode ter mais de 1000 caracteres.");
 
         RuleFor(e => e.Color)
             .NotEmpty().WithMessage("A cor é obrigatória.")

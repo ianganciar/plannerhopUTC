@@ -23,6 +23,7 @@ public class GoogleCalendarCredentialRepository : IGoogleCalendarCredentialRepos
             existing.RefreshToken = credential.RefreshToken;
             existing.Expiration = credential.Expiration;
             existing.GoogleEmail = credential.GoogleEmail;
+            existing.SyncToken = credential.SyncToken;
         }
     }
 

@@ -2,10 +2,13 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Graph;
 using Microsoft.Graph.Models;
+using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Abstractions.Authentication;
 using PlannerParaLideres.Domain.Entities;
 using PlannerParaLideres.Domain.Entities.Microsoft;
+using PlannerParaLideres.Domain.Entities.Tasks;
 using PlannerParaLideres.Infrastructure.Persistence.UnitOfWork;
+using PlannerParaLideres.Shared.ResultPattern;
 using System.Text.Json;
 
 namespace PlannerParaLideres.Application.Services.MicrosoftCalendarServices;
@@ -20,6 +23,111 @@ public class MicrosoftCalendarService : IMicrosoftCalendarService
         _config = config;
         _unitOfWork = unitOfWork;
     }
+
+    public async Task<Result> SyncEventsFromMicrosoftCalendarAsync(AppUser user)
+    {
+        try
+        {
+            var credentials = await _unitOfWork.MicrosoftCalendarCredentialRepository.GetByUserIdAsync(user.Id);
+            if (credentials == null)
+                return Result.Failure("Credenciais do Microsoft Calendar não encontradas.");
+
+            if (credentials.Expiration <= DateTime.UtcNow)
+            {
+                var refreshed = await RefreshAccessToken(credentials);
+                if (!refreshed)
+                    return Result.Failure("Token expirado e falha ao atualizar.");
+            }
+
+            var graphClient = GetGraphClient(credentials.AccessToken);
+
+            // Define o intervalo de 6 meses
+            var startDateTime = DateTime.UtcNow.AddMonths(-6).ToString("o");
+            var endDateTime = DateTime.UtcNow.AddMonths(+6).ToString("o");
+
+            // Monta URL para buscar eventos do intervalo
+            var requestUrl = $"https://graph.microsoft.com/v1.0/me/calendarView?startDateTime={startDateTime}&endDateTime={endDateTime}&$select=id,subject,start,end,isCancelled,body";
+
+            var requestInfo = new RequestInformation
+            {
+                HttpMethod = Method.GET,
+                URI = new Uri(requestUrl)
+            };
+
+            var page = await graphClient.RequestAdapter.SendAsync<Microsoft.Graph.Models.EventCollectionResponse>(
+                requestInfo,
+                Microsoft.Graph.Models.EventCollectionResponse.CreateFromDiscriminatorValue,
+                default
+            );
+
+            if (page?.Value is null)
+                return Result.Success("Nenhum evento encontrado.");
+
+            foreach (var ev in page.Value)
+            {
+                if (ev.Id is null || ev.Start?.DateTime is null)
+                    continue;
+
+                var start = DateTime.Parse(ev.Start.DateTime);
+                var end = ev.End?.DateTime != null ? DateTime.Parse(ev.End.DateTime) : start;
+
+                var existing = await _unitOfWork.PlannerTaskRepository.GetByMicrosoftEventIdAsync(ev.Id, user.Id);
+
+                if (ev.IsCancelled == true)
+                {
+                    if (existing != null)
+                    {
+                        existing.Delete();
+                        await _unitOfWork.PlannerTaskRepository.UpdateAsync(existing);
+                    }
+                    continue;
+                }
+
+                var title = ev.Subject ?? existing?.Title ?? "Sem título";
+                var description = ev.Body?.Content ?? existing?.Description ?? "";
+
+                if (existing == null)
+                {
+                    var newTask = new Domain.Entities.Tasks.PlannerTask(
+                        title: title,
+                        description: description,
+                        color: "#3f51b5",
+                        isCompleted: false,
+                        priority: Domain.Entities.Tasks.PriorityLevel.Nenhuma,
+                        taskType: Domain.Entities.Tasks.TaskTypeEnum.PlannerTask,
+                        startDate: start.Date,
+                        endDate: end.Date,
+                        startTime: start.TimeOfDay,
+                        endTime: end.TimeOfDay,
+                        allDay: false,
+                        userId: user.Id,
+                        monthFocusId: null,
+                        yearFocusId: null,
+                        leaderMonthlyChecklistItemId: null
+                    );
+
+                    newTask.SetMicrosoftTaskId(ev.Id);
+                    await _unitOfWork.PlannerTaskRepository.AddAsync(newTask);
+                }
+                else
+                {
+                    existing.UpdateDetails(title, description, existing.Color, existing.Priority, existing.TaskType);
+                    existing.SetDatesAndTimes(start.Date, end.Date, start.TimeOfDay, end.TimeOfDay, false);
+                    await _unitOfWork.PlannerTaskRepository.UpdateAsync(existing);
+                }
+            }
+
+            await _unitOfWork.SaveChangesAsync();
+            return Result.Success("Sincronização completa com Microsoft Calendar.");
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure("Erro na sincronização do Microsoft Calendar: " + ex.Message);
+        }
+    }
+
+
+
 
     public async Task CreateMicrosoftEventAsync(Domain.Entities.Tasks.PlannerTask task, AppUser user)
     {
@@ -69,7 +177,7 @@ public class MicrosoftCalendarService : IMicrosoftCalendarService
             await _unitOfWork.SaveChangesAsync();
 
         }
-        catch (Exception ) { }
+        catch (Exception) { }
     }
 
     public async Task UpdateMicrosoftEventAsync(Domain.Entities.Tasks.PlannerTask task, AppUser user)
@@ -144,7 +252,7 @@ public class MicrosoftCalendarService : IMicrosoftCalendarService
             await _unitOfWork.PlannerTaskRepository.UpdateAsync(task);
             await _unitOfWork.SaveChangesAsync();
         }
-        catch (Exception ) { }
+        catch (Exception) { }
     }
     private GraphServiceClient GetGraphClient(string accessToken)
     {

@@ -6,6 +6,7 @@ public class GoogleCalendarCredential : BaseEntity
     public string RefreshToken { get; set; } = string.Empty;
     public DateTime Expiration { get; set; }
     public string GoogleEmail { get; set; } = string.Empty;
+    public string? SyncToken { get; set; }
 
     public AppUser? User { get; set; }
 }

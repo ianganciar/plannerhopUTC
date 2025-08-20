@@ -9,6 +9,8 @@ using Google.Apis.Calendar.v3;
 using Google.Apis.Services;
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Calendar.v3.Data;
+using PlannerParaLideres.Shared.ResultPattern;
+using System.Net;
 
 namespace PlannerParaLideres.Application.Services.GoogleCalendarServices;
 public class GoogleCalendarService : IGoogleCalendarService
@@ -22,6 +24,169 @@ public class GoogleCalendarService : IGoogleCalendarService
         _unitOfWork = unitOfWork;
     }
     private const string GOOGLE_APP_NAME = "OAuth Protagonize";
+
+
+    public async Task<Result> SyncEventsFromGoogleCalendarAsync(AppUser user)
+    {
+        try
+        {
+            var credentials = await _unitOfWork.GoogleCalendarCredentialRepository.GetByUserIdAsync(user.Id);
+            if (credentials == null)
+                return Result.Failure("Credenciais do Google não encontradas.");
+
+            if (credentials.Expiration <= DateTime.UtcNow)
+            {
+                var refreshResult = await RefreshAccessToken(credentials);
+                if (!refreshResult)
+                    return Result.Failure("Falha ao atualizar token de acesso.");
+            }
+
+            var service = new CalendarService(new BaseClientService.Initializer
+            {
+                HttpClientInitializer = GoogleCredential.FromAccessToken(credentials.AccessToken),
+                ApplicationName = GOOGLE_APP_NAME
+            });
+
+            // 🔄 Usa syncToken se existir
+            EventsResource.ListRequest request;
+
+            if (!string.IsNullOrWhiteSpace(credentials.SyncToken))
+            {
+                request = service.Events.List("primary");
+                request.SyncToken = credentials.SyncToken;
+            }
+            else
+            {
+                request = service.Events.List("primary");
+                request.ShowDeleted = true;
+                request.SingleEvents = true;
+            }
+
+            var events = await request.ExecuteAsync();
+
+            if (events.Items == null || events.Items.Count == 0)
+                return Result.Success("Nenhum evento novo encontrado.");
+
+            var cutoffDate = DateTime.UtcNow.AddMonths(-6); // ⛔ não criar eventos mais antigos que isso
+
+            foreach (var ev in events.Items)
+            {
+                if (string.IsNullOrWhiteSpace(ev.Id))
+                    continue;
+
+                var existingTask = await _unitOfWork.PlannerTaskRepository.GetByGoogleEventIdAsync(ev.Id, user.Id);
+
+                if (ev.Status == "cancelled")
+                {
+                    if (existingTask != null)
+                    {
+                        existingTask.Delete(); // marca como excluído
+                        await _unitOfWork.PlannerTaskRepository.UpdateAsync(existingTask);
+                    }
+
+                    continue;
+                }
+
+                var startDateTime = ev.Start?.DateTime ?? ParseDateOnly(ev.Start?.Date);
+                var endDateTime = ev.End?.DateTime ?? ParseDateOnly(ev.End?.Date);
+                if (startDateTime == null || endDateTime == null)
+                    continue;
+
+                var allDay = ev.Start?.DateTime == null && ev.Start?.Date != null;
+                if (allDay)
+                    endDateTime = endDateTime.Value.AddDays(-1); // fim exclusivo
+
+                if (existingTask == null)
+                {
+                    // 🔍 ignora evento antigo
+                    if (startDateTime.Value < cutoffDate)
+                        continue;
+
+                    var newTask = new PlannerTask(
+                        title: ev.Summary ?? "(Sem título)",
+                        description: ev.Description ?? string.Empty,
+                        color: "#673AB7",
+                        isCompleted: false,
+                        priority: Domain.Entities.Tasks.PriorityLevel.Nenhuma,
+                        taskType: Domain.Entities.Tasks.TaskTypeEnum.PlannerTask,
+                        startDate: startDateTime.Value.Date,
+                        endDate: endDateTime.Value.Date,
+                        startTime: allDay ? TimeSpan.Zero : startDateTime.Value.TimeOfDay,
+                        endTime: allDay ? TimeSpan.Zero : endDateTime.Value.TimeOfDay,
+                        allDay: allDay,
+                        userId: user.Id,
+                        monthFocusId: null,
+                        yearFocusId: null,
+                        leaderMonthlyChecklistItemId: null
+                    );
+
+                    newTask.SetGoogleTaskId(ev.Id);
+                    await _unitOfWork.PlannerTaskRepository.AddAsync(newTask);
+                }
+                else
+                {
+                    if (
+                        existingTask.Title != ev.Summary ||
+                        existingTask.Description != ev.Description ||
+                        existingTask.StartDateTime != startDateTime ||
+                        existingTask.EndDateTime != endDateTime ||
+                        existingTask.AllDay != allDay
+                    )
+                    {
+                        existingTask.UpdateDetails(ev.Summary ?? "(Sem título)", ev.Description ?? string.Empty, existingTask.Color, existingTask.Priority, existingTask.TaskType);
+                        existingTask.SetDatesAndTimes(
+                            startDateTime.Value.Date,
+                            endDateTime.Value.Date,
+                            allDay ? TimeSpan.Zero : startDateTime.Value.TimeOfDay,
+                            allDay ? TimeSpan.Zero : endDateTime.Value.TimeOfDay,
+                            allDay
+                        );
+
+                        await _unitOfWork.PlannerTaskRepository.UpdateAsync(existingTask);
+                    }
+                }
+            }
+
+            // ✅ Salva novo syncToken se existir
+            if (!string.IsNullOrWhiteSpace(events.NextSyncToken))
+            {
+                credentials.SyncToken = events.NextSyncToken;
+                await _unitOfWork.GoogleCalendarCredentialRepository.AddOrUpdateAsync(credentials);
+            }
+
+            await _unitOfWork.SaveChangesAsync();
+            return Result.Success("Sincronização concluída com sucesso.");
+        }
+        catch (Google.GoogleApiException ex) when (ex.HttpStatusCode == HttpStatusCode.Gone)
+        {
+            var credentials = await _unitOfWork.GoogleCalendarCredentialRepository.GetByUserIdAsync(user.Id);
+            if (credentials != null)
+            {
+                credentials.SyncToken = null;
+                await _unitOfWork.GoogleCalendarCredentialRepository.AddOrUpdateAsync(credentials);
+                await _unitOfWork.SaveChangesAsync();
+            }
+
+            return Result.Failure("SyncToken expirado. Uma nova sincronização completa será feita.");
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure($"Erro ao sincronizar com o Google Calendar: {ex.Message}");
+        }
+    }
+
+    private static DateTime? ParseDateOnly(string? date)
+    {
+        if (string.IsNullOrWhiteSpace(date))
+            return null;
+
+        if (DateTime.TryParse(date, out var result))
+            return result;
+
+        return null;
+    }
+
+
 
     public async Task CreateGoogleEventAsync(PlannerTask task, AppUser user)
     {

@@ -11,4 +11,6 @@ public interface IPlannerTaskRepository
     Task RestoreAsync(PlannerTask updatedTask);
     Task<int> GetTotalPendingTasksCountAsync(string userId, TaskTypeEnum? taskType = null);
     Task<List<PlannerTask>> GetPendingTasksAsync(string userId, int page, int pageSize, TaskTypeEnum? taskType = null);
+    Task<PlannerTask?> GetByGoogleEventIdAsync(string googleEventId, string userId);
+    Task<PlannerTask?> GetByMicrosoftEventIdAsync(string eventId, string userId);
 }

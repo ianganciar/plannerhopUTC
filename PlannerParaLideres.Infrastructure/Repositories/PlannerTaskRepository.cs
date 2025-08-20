@@ -14,6 +14,20 @@ namespace PlannerParaLideres.Infrastructure.Repositories
             _context = context;
         }
 
+        public async Task<PlannerTask?> GetByGoogleEventIdAsync(string googleEventId, string userId)
+        {
+            return await _context.PlannerTasks
+                .Where(t => t.GoogletaskId == googleEventId && t.UserId == userId)
+                .FirstOrDefaultAsync();
+        }
+
+        public async Task<PlannerTask?> GetByMicrosoftEventIdAsync(string eventId, string userId)
+        {
+            return await _context.PlannerTasks
+                .FirstOrDefaultAsync(p => p.MicrosofttaskId == eventId && p.UserId == userId);
+        }
+
+
         public async Task<PlannerTask?> GetByIdAsync(Guid id, string userId)
         {
             return await _context.PlannerTasks

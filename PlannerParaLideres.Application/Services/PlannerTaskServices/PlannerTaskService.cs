@@ -82,6 +82,11 @@ public class PlannerTaskService : IPlannerTaskService
                 HttpStatusCode.Unauthorized);
         }
 
+        // SINCRONIZAR COM GOOGLE CALENDAR
+        await _googleCalendarService.SyncEventsFromGoogleCalendarAsync(user);
+        await _microsoftCalendarService.SyncEventsFromMicrosoftCalendarAsync(user);
+
+
         var tasks = await _unitOfWork.PlannerTaskRepository.GetAllAsync(user.Id, startDate, endDate, (Domain.Entities.Tasks.TaskTypeEnum?)taskType);
 
         if (tasks.Count == 0)

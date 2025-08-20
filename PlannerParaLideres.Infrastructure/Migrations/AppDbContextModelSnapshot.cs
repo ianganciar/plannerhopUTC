@@ -446,6 +446,10 @@ namespace PlannerParaLideres.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("SyncToken")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -479,6 +483,9 @@ namespace PlannerParaLideres.Infrastructure.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<string>("MicrosoftDeltaToken")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("MicrosoftEmail")
                         .IsRequired()

@@ -14,6 +14,8 @@ public class GoogleCalendarCredentialConfiguration : IEntityTypeConfiguration<Go
                .HasForeignKey<GoogleCalendarCredential>(x => x.UserId)
                .OnDelete(DeleteBehavior.Cascade);
 
+        builder.Property(x => x.SyncToken).HasMaxLength(512);
+
         builder.Property(x => x.AccessToken).IsRequired();
         builder.Property(x => x.RefreshToken).IsRequired();
         builder.Property(x => x.Expiration).IsRequired();

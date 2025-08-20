@@ -6,6 +6,7 @@ public class MicrosoftCalendarCredential : BaseEntity
     public string RefreshToken { get; set; } = string.Empty;
     public DateTime Expiration { get; set; }
     public string MicrosoftEmail { get; set; } = string.Empty;
+    public string? MicrosoftDeltaToken { get; set; }
 
     public AppUser? User { get; set; }
 }
