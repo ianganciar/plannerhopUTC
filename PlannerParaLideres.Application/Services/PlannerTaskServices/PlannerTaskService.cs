@@ -8,8 +8,10 @@ using PlannerParaLideres.Infrastructure.Persistence.UnitOfWork;
 using PlannerParaLideres.Shared.DTOs.PlannerTaskDtos;
 using PlannerParaLideres.Shared.ResultPattern;
 using System.Net;
+using TaskTypeEnum = PlannerParaLideres.Shared.DTOs.PlannerTaskDtos.TaskTypeEnum;
 
 namespace PlannerParaLideres.Application.Services.PlannerTaskServices;
+
 public class PlannerTaskService : IPlannerTaskService
 {
     private readonly IUnitOfWork _unitOfWork;
@@ -18,7 +20,12 @@ public class PlannerTaskService : IPlannerTaskService
     private readonly IGoogleCalendarService _googleCalendarService;
     private readonly IMicrosoftCalendarService _microsoftCalendarService;
 
-    public PlannerTaskService(IUnitOfWork unitOfWork, IValidator<PlannerTaskInputModel> taskValidator, UserManager<AppUser> userManager, IGoogleCalendarService googleCalendarService, IMicrosoftCalendarService microsoftCalendarService)
+    public PlannerTaskService(
+        IUnitOfWork unitOfWork,
+        IValidator<PlannerTaskInputModel> taskValidator,
+        UserManager<AppUser> userManager,
+        IGoogleCalendarService googleCalendarService,
+        IMicrosoftCalendarService microsoftCalendarService)
     {
         _unitOfWork = unitOfWork;
         _taskValidator = taskValidator;
@@ -27,7 +34,7 @@ public class PlannerTaskService : IPlannerTaskService
         _microsoftCalendarService = microsoftCalendarService;
     }
 
-    public async Task<Result<PlannerTaskViewModel>> GetByIdAsync(Guid id, string email)
+    public async Task<Result<PlannerTaskViewModel>> GetByIdAsync(Guid id, string email, string timeZone = "America/Sao_Paulo")
     {
         var user = await _userManager.FindByEmailAsync(email);
         if (user == null)
@@ -42,30 +49,18 @@ public class PlannerTaskService : IPlannerTaskService
         if (taskEntity == null)
             return Result.Failure<PlannerTaskViewModel>(
                 "task not found",
-                HttpStatusCode.BadRequest);
+                HttpStatusCode.NotFound);
 
-        var response = new PlannerTaskViewModel
-        {
-            Id = taskEntity.Id,
-            Title = taskEntity.Title,
-            Description = taskEntity.Description,
-            StartDate = taskEntity.StartDate,
-            StartTime = taskEntity.StartTime,
-            StartDateTime = taskEntity.StartDateTime,
-            EndDateTime = taskEntity.EndDateTime,
-            EndDate = taskEntity.EndDate,
-            EndTime = taskEntity.EndTime,
-            AllDay = taskEntity.AllDay,
-            IsCompleted = taskEntity.IsCompleted,
-            Color = taskEntity.Color,
-            Priority = (Shared.DTOs.PlannerTaskDtos.PriorityLevel)taskEntity.Priority,
-            TaskType = (Shared.DTOs.PlannerTaskDtos.TaskTypeEnum)taskEntity.TaskType
-        };
-
+        var response = ConvertToViewModel(taskEntity, timeZone);
         return Result.Success(response);
     }
 
-    public async Task<Result<List<PlannerTaskViewModel>>> GetAllAsync(string email, DateTime startDate, DateTime endDate, Shared.DTOs.PlannerTaskDtos.TaskTypeEnum? taskType = null)
+    public async Task<Result<List<PlannerTaskViewModel>>> GetAllAsync(
+        string email,
+        DateTime startDate,
+        DateTime endDate,
+        TaskTypeEnum? taskType = null,
+        string timeZone = "America/Sao_Paulo")
     {
         if (startDate > endDate)
         {
@@ -82,37 +77,51 @@ public class PlannerTaskService : IPlannerTaskService
                 HttpStatusCode.Unauthorized);
         }
 
-        // SINCRONIZAR COM GOOGLE CALENDAR
-        await _googleCalendarService.SyncEventsFromGoogleCalendarAsync(user);
-        await _microsoftCalendarService.SyncEventsFromMicrosoftCalendarAsync(user);
-
-
-        var tasks = await _unitOfWork.PlannerTaskRepository.GetAllAsync(user.Id, startDate, endDate, (Domain.Entities.Tasks.TaskTypeEnum?)taskType);
-
-        if (tasks.Count == 0)
+        // Validar timezone
+        TimeZoneInfo timeZoneInfo;
+        try
+        {
+            timeZoneInfo = TimeZoneInfo.FindSystemTimeZoneById(timeZone);
+        }
+        catch
         {
             return Result.Failure<List<PlannerTaskViewModel>>(
-                "No tasks found",
+                "Invalid timezone",
                 HttpStatusCode.BadRequest);
         }
 
-        var response = tasks.Select(taskEntity => new PlannerTaskViewModel
+        // SINCRONIZAR COM CALENDÁRIOS EXTERNOS
+        await _googleCalendarService.SyncEventsFromGoogleCalendarAsync(user);
+        await _microsoftCalendarService.SyncEventsFromMicrosoftCalendarAsync(user);
+
+        // Converter datas locais para UTC para consulta no banco
+        var startDateUtc = TimeZoneInfo.ConvertTimeToUtc(
+            DateTime.SpecifyKind(startDate.Date, DateTimeKind.Unspecified),
+            timeZoneInfo);
+        var endDateUtc = TimeZoneInfo.ConvertTimeToUtc(
+            DateTime.SpecifyKind(endDate.Date.AddDays(1).AddTicks(-1), DateTimeKind.Unspecified),
+            timeZoneInfo);
+
+        // Converter DTO enum para Domain enum se necessário
+        Domain.Entities.Tasks.TaskTypeEnum? domainTaskType = null;
+        if (taskType.HasValue)
         {
-            Id = taskEntity.Id,
-            Title = taskEntity.Title,
-            Description = taskEntity.Description,
-            StartDate = taskEntity.StartDate,
-            StartTime = taskEntity.StartTime,
-            StartDateTime = taskEntity.StartDateTime,
-            EndDateTime = taskEntity.EndDateTime,
-            EndDate = taskEntity.EndDate,
-            EndTime = taskEntity.EndTime,
-            AllDay = taskEntity.AllDay,
-            IsCompleted = taskEntity.IsCompleted,
-            Color = taskEntity.Color,
-            Priority =(Shared.DTOs.PlannerTaskDtos.PriorityLevel)taskEntity.Priority,
-            TaskType = (Shared.DTOs.PlannerTaskDtos.TaskTypeEnum)taskEntity.TaskType
-        }).ToList();
+            domainTaskType = (Domain.Entities.Tasks.TaskTypeEnum)taskType.Value;
+        }
+
+        var tasks = await _unitOfWork.PlannerTaskRepository.GetAllAsync(
+            user.Id,
+            startDateUtc,
+            endDateUtc,
+            domainTaskType);
+
+        if (tasks.Count == 0)
+        {
+            return Result.Success(new List<PlannerTaskViewModel>());
+        }
+
+        // Converter para ViewModels com dados locais
+        var response = tasks.Select(task => ConvertToViewModel(task, timeZone)).ToList();
 
         return Result.Success(response);
     }
@@ -134,51 +143,42 @@ public class PlannerTaskService : IPlannerTaskService
                 HttpStatusCode.Unauthorized);
         }
 
-        var newTask = new PlannerTask(
-           title: model.Title,
-           description: model.Description,
-           color: model.Color,
-           isCompleted: model.IsCompleted,
-           priority: (Domain.Entities.Tasks.PriorityLevel)model.Priority,
-           taskType: (Domain.Entities.Tasks.TaskTypeEnum)model.TaskType,
-           startDate: model.StartDate,
-           endDate: model.EndDate,
-           startTime: model.StartTime,
-           endTime: model.EndTime,
-           allDay: model.AllDay,
-           userId: user.Id,
-           monthFocusId: model.MonthFocusId,
-           yearFocusId: model.YearFocusId,
-           leaderMonthlyChecklistItemId: model.LeaderMonthlyChecklistItemId
-       );
+        // Garantir timezone padrão se não fornecido
+        var timeZone = string.IsNullOrEmpty(model.TimeZone) ? "America/Sao_Paulo" : model.TimeZone;
 
+        // Criar tarefa com dados locais (serão convertidos para UTC internamente)
+        var newTask = new PlannerTask(
+            title: model.Title,
+            description: model.Description,
+            color: model.Color,
+            isCompleted: model.IsCompleted,
+            priority: (Domain.Entities.Tasks.PriorityLevel)model.Priority,
+            startDateLocal: model.StartDate,
+            endDateLocal: model.EndDate,
+            startTimeLocal: model.StartTime,
+            endTimeLocal: model.EndTime,
+            allDay: model.AllDay,
+            userId: user.Id,
+            taskType: (Domain.Entities.Tasks.TaskTypeEnum)model.TaskType,
+            userTimeZone: timeZone,
+            monthFocusId: model.MonthFocusId,
+            yearFocusId: model.YearFocusId,
+            leaderMonthlyChecklistItemId: model.LeaderMonthlyChecklistItemId
+        );
 
         await _unitOfWork.PlannerTaskRepository.AddAsync(newTask);
         await _unitOfWork.SaveChangesAsync();
-        
+
+        // Sincronizar com calendários externos
         await _googleCalendarService.CreateGoogleEventAsync(newTask, user);
         await _microsoftCalendarService.CreateMicrosoftEventAsync(newTask, user);
 
-        var createdTaskViewModel = new PlannerTaskViewModel
-        {
-            Id = newTask.Id,
-            Title = newTask.Title,
-            Description = newTask.Description,
-            StartDate = newTask.StartDate,
-            EndDate = newTask.EndDate,
-            StartTime = newTask.StartTime,
-            EndTime = newTask.EndTime,
-            StartDateTime = newTask.StartDateTime,
-            EndDateTime = newTask.EndDateTime,
-            AllDay = newTask.AllDay,
-            Color = newTask.Color,
-            IsCompleted = newTask.IsCompleted,
-            Priority = (Shared.DTOs.PlannerTaskDtos.PriorityLevel)newTask.Priority,
-            TaskType = (Shared.DTOs.PlannerTaskDtos.TaskTypeEnum)newTask.TaskType
-        };
+        // Converter para ViewModel com dados locais
+        var createdTaskViewModel = ConvertToViewModel(newTask, timeZone);
 
         return Result.Success(createdTaskViewModel, HttpStatusCode.Created);
     }
+
     public async Task<Result> UpdateAsync(Guid id, PlannerTaskInputModel model, string email)
     {
         var validationResult = await _taskValidator.ValidateAsync(model);
@@ -198,21 +198,35 @@ public class PlannerTaskService : IPlannerTaskService
 
         var taskEntity = await _unitOfWork.PlannerTaskRepository.GetByIdAsync(id, user.Id);
         if (taskEntity == null)
-            return Result.Failure("task not found", HttpStatusCode.BadRequest);
+            return Result.Failure("task not found", HttpStatusCode.NotFound);
 
-        taskEntity.UpdateDetails(model.Title, model.Description, model.Color, (Domain.Entities.Tasks.PriorityLevel)model.Priority,(Domain.Entities.Tasks.TaskTypeEnum)model.TaskType);
+        // Garantir timezone padrão se não fornecido
+        var timeZone = string.IsNullOrEmpty(model.TimeZone) ? "America/Sao_Paulo" : model.TimeZone;
+
+        // Atualizar detalhes básicos
+        taskEntity.UpdateDetails(
+            model.Title,
+            model.Description,
+            model.Color,
+            (Domain.Entities.Tasks.PriorityLevel)model.Priority,
+            (Domain.Entities.Tasks.TaskTypeEnum)model.TaskType);
+
+        // Atualizar datas e horários (conversão para UTC acontece internamente)
         taskEntity.SetDatesAndTimes(
             model.StartDate,
             model.EndDate,
             model.StartTime,
             model.EndTime,
-            model.AllDay
+            model.AllDay,
+            timeZone
         );
+
         taskEntity.SetCompletionStatus(model.IsCompleted);
 
         await _unitOfWork.PlannerTaskRepository.UpdateAsync(taskEntity);
         await _unitOfWork.SaveChangesAsync();
 
+        // Sincronizar com calendários externos
         await _googleCalendarService.UpdateGoogleEventAsync(taskEntity, user);
         await _microsoftCalendarService.UpdateMicrosoftEventAsync(taskEntity, user);
 
@@ -231,20 +245,26 @@ public class PlannerTaskService : IPlannerTaskService
 
         var taskEntity = await _unitOfWork.PlannerTaskRepository.GetByIdAsync(id, user.Id);
         if (taskEntity == null)
-            return Result.Failure("task not found", HttpStatusCode.BadRequest);
+            return Result.Failure("task not found", HttpStatusCode.NotFound);
 
         taskEntity.Delete();
 
         await _unitOfWork.PlannerTaskRepository.UpdateAsync(taskEntity);
         await _unitOfWork.SaveChangesAsync();
 
+        // Remover dos calendários externos
         await _googleCalendarService.DeleteGoogleEventAsync(taskEntity, user);
         await _microsoftCalendarService.DeleteMicrosoftEventAsync(taskEntity, user);
 
         return Result.Success("task deleted successfully");
     }
 
-    public async Task<Result<PaginatedPendingTasksViewModel>> GetPendingTasksPaginatedAsync(string email, int page, int pageSize, Shared.DTOs.PlannerTaskDtos.TaskTypeEnum? taskType = null)
+    public async Task<Result<PaginatedPendingTasksViewModel>> GetPendingTasksPaginatedAsync(
+        string email,
+        int page,
+        int pageSize,
+        TaskTypeEnum? taskType = null,
+        string timeZone = "America/Sao_Paulo")
     {
         var user = await _userManager.FindByEmailAsync(email);
         if (user == null)
@@ -254,26 +274,24 @@ public class PlannerTaskService : IPlannerTaskService
                 HttpStatusCode.Unauthorized);
         }
 
-        var totalTasks = await _unitOfWork.PlannerTaskRepository.GetTotalPendingTasksCountAsync(user.Id, (Domain.Entities.Tasks.TaskTypeEnum?)taskType);
-        var tasks = await _unitOfWork.PlannerTaskRepository.GetPendingTasksAsync(user.Id, page, pageSize, (Domain.Entities.Tasks.TaskTypeEnum?)taskType);
-
-        var taskList = tasks.Select(task => new PlannerTaskViewModel
+        // Converter DTO enum para Domain enum se necessário
+        Domain.Entities.Tasks.TaskTypeEnum? domainTaskType = null;
+        if (taskType.HasValue)
         {
-            Id = task.Id,
-            Title = task.Title,
-            Description = task.Description,
-            StartDate = task.StartDate,
-            EndDate = task.EndDate,
-            StartTime = task.StartTime,
-            EndTime = task.EndTime,
-            StartDateTime = task.StartDateTime,
-            EndDateTime = task.EndDateTime,
-            AllDay = task.AllDay,
-            Color = task.Color,
-            IsCompleted = task.IsCompleted,
-            Priority = (Shared.DTOs.PlannerTaskDtos.PriorityLevel)task.Priority,
-            TaskType = (Shared.DTOs.PlannerTaskDtos.TaskTypeEnum)task.TaskType
-        }).ToList();
+            domainTaskType = (Domain.Entities.Tasks.TaskTypeEnum)taskType.Value;
+        }
+
+        var totalTasks = await _unitOfWork.PlannerTaskRepository.GetTotalPendingTasksCountAsync(
+            user.Id,
+            domainTaskType);
+
+        var tasks = await _unitOfWork.PlannerTaskRepository.GetPendingTasksAsync(
+            user.Id,
+            page,
+            pageSize,
+            domainTaskType);
+
+        var taskList = tasks.Select(task => ConvertToViewModel(task, timeZone)).ToList();
 
         return Result.Success(new PaginatedPendingTasksViewModel
         {
@@ -281,7 +299,6 @@ public class PlannerTaskService : IPlannerTaskService
             Tasks = taskList
         });
     }
-
 
     public async Task<Result> RestoreAsync(Guid id, string email)
     {
@@ -295,16 +312,40 @@ public class PlannerTaskService : IPlannerTaskService
 
         var taskEntity = await _unitOfWork.PlannerTaskRepository.GetByIdIgnoringFiltersAsync(id, user.Id);
         if (taskEntity == null)
-            return Result.Failure("task not found", HttpStatusCode.BadRequest);
+            return Result.Failure("task not found", HttpStatusCode.NotFound);
 
         taskEntity.Activate();
 
         await _unitOfWork.PlannerTaskRepository.RestoreAsync(taskEntity);
         await _unitOfWork.SaveChangesAsync();
 
+        // Recriar nos calendários externos
         await _googleCalendarService.CreateGoogleEventAsync(taskEntity, user);
         await _microsoftCalendarService.CreateMicrosoftEventAsync(taskEntity, user);
+
         return Result.Success("task restored successfully");
     }
 
+    // Método auxiliar para conversão de Entity para ViewModel
+    private PlannerTaskViewModel ConvertToViewModel(PlannerTask task, string targetTimeZone = "America/Sao_Paulo")
+    {
+        return new PlannerTaskViewModel
+        {
+            Id = task.Id,
+            Title = task.Title,
+            Description = task.Description,
+            StartDate = task.GetStartDateLocal(targetTimeZone),
+            EndDate = task.GetEndDateLocal(targetTimeZone),
+            StartTime = task.GetStartTimeLocal(targetTimeZone),
+            EndTime = task.GetEndTimeLocal(targetTimeZone),
+            StartDateTime = task.GetStartDateTimeLocal(targetTimeZone),
+            EndDateTime = task.GetEndDateTimeLocal(targetTimeZone),
+            AllDay = task.AllDay,
+            IsCompleted = task.IsCompleted,
+            Color = task.Color,
+            Priority = (Shared.DTOs.PlannerTaskDtos.PriorityLevel)task.Priority,
+            TaskType = (Shared.DTOs.PlannerTaskDtos.TaskTypeEnum)task.TaskType,
+            TimeZone = targetTimeZone
+        };
+    }
 }
