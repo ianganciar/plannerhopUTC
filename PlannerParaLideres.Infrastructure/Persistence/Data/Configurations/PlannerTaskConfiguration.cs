@@ -18,15 +18,27 @@ public class PlannerTaskConfiguration : IEntityTypeConfiguration<PlannerTask>
         builder.Property(e => e.Description)
                .HasMaxLength(1000);
 
-        builder.Property(e => e.StartTime)
-               .IsRequired();
-
-        builder.Property(e => e.EndTime)
-               .IsRequired();
-
-        builder.Property(e => e.TimeZone)
+        // IMPORTANTE: Configurar todas as propriedades de data/hora como UTC
+        builder.Property(e => e.StartDateUtc)
                .IsRequired()
-               .HasMaxLength(50);
+               .HasColumnType("datetime2");
+
+        builder.Property(e => e.EndDateUtc)
+               .IsRequired()
+               .HasColumnType("datetime2");
+
+        builder.Property(e => e.StartDateTimeUtc)
+               .IsRequired()
+               .HasColumnType("datetime2");
+
+        builder.Property(e => e.EndDateTimeUtc)
+               .IsRequired()
+               .HasColumnType("datetime2");
+
+        builder.Property(e => e.UserTimeZone)
+               .IsRequired()
+               .HasMaxLength(100)
+               .HasDefaultValue("America/Sao_Paulo");
 
         builder.Property(e => e.GoogletaskId)
                .HasMaxLength(200);
@@ -50,6 +62,10 @@ public class PlannerTaskConfiguration : IEntityTypeConfiguration<PlannerTask>
         builder.HasOne(e => e.User)
                .WithMany(u => u.PlannerTasks)
                .HasForeignKey(e => e.UserId)
-               .OnDelete(DeleteBehavior.Cascade);     
+               .OnDelete(DeleteBehavior.Cascade);
+
+        // Índices para performance
+        builder.HasIndex(e => new { e.UserId, e.StartDateUtc });
+        builder.HasIndex(e => new { e.UserId, e.EndDateUtc });
     }
 }

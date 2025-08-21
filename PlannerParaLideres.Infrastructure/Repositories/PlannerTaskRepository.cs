@@ -27,7 +27,6 @@ namespace PlannerParaLideres.Infrastructure.Repositories
                 .FirstOrDefaultAsync(p => p.MicrosofttaskId == eventId && p.UserId == userId);
         }
 
-
         public async Task<PlannerTask?> GetByIdAsync(Guid id, string userId)
         {
             return await _context.PlannerTasks
@@ -43,21 +42,26 @@ namespace PlannerParaLideres.Infrastructure.Repositories
                 .FirstOrDefaultAsync(e => e.Id == id && e.UserId == userId);
         }
 
-        public async Task<List<PlannerTask>> GetAllAsync(string userId, DateTime startDate, DateTime endDate, TaskTypeEnum? taskType = null)
+        public async Task<List<PlannerTask>> GetAllAsync(
+            string userId,
+            DateTime startDateUtc,
+            DateTime endDateUtc,
+            TaskTypeEnum? taskType = null)
         {
             var query = _context.PlannerTasks
                 .AsNoTracking()
                 .Where(x => x.UserId == userId &&
-                            ((x.StartDate >= startDate.Date && x.StartDate <= endDate.Date) ||
-                             (x.EndDate >= startDate.Date && x.EndDate <= endDate.Date) ||
-                             (x.StartDate < startDate.Date && x.EndDate.Date > endDate.Date)));
+                            // Eventos que intersectam com o período solicitado
+                            ((x.StartDateTimeUtc >= startDateUtc && x.StartDateTimeUtc <= endDateUtc) ||
+                             (x.EndDateTimeUtc >= startDateUtc && x.EndDateTimeUtc <= endDateUtc) ||
+                             (x.StartDateTimeUtc < startDateUtc && x.EndDateTimeUtc > endDateUtc)));
 
             if (taskType.HasValue)
             {
                 query = query.Where(x => x.TaskType == taskType.Value);
             }
 
-            return await query.OrderBy(x => x.StartTime).ToListAsync();
+            return await query.OrderBy(x => x.StartDateTimeUtc).ToListAsync();
         }
 
         public async Task AddAsync(PlannerTask newTask)
@@ -90,9 +94,13 @@ namespace PlannerParaLideres.Infrastructure.Repositories
 
         public async Task<int> GetTotalPendingTasksCountAsync(string userId, TaskTypeEnum? taskType = null)
         {
+            var todayUtc = DateTime.UtcNow.Date;
+
             var query = _context.PlannerTasks
                 .AsNoTracking()
-                .Where(x => x.UserId == userId && x.EndDate < DateTime.Today && !x.IsCompleted);
+                .Where(x => x.UserId == userId &&
+                           x.EndDateTimeUtc < todayUtc &&
+                           !x.IsCompleted);
 
             if (taskType.HasValue)
             {
@@ -102,11 +110,19 @@ namespace PlannerParaLideres.Infrastructure.Repositories
             return await query.CountAsync();
         }
 
-        public async Task<List<PlannerTask>> GetPendingTasksAsync(string userId, int page, int pageSize, TaskTypeEnum? taskType = null)
+        public async Task<List<PlannerTask>> GetPendingTasksAsync(
+            string userId,
+            int page,
+            int pageSize,
+            TaskTypeEnum? taskType = null)
         {
+            var todayUtc = DateTime.UtcNow.Date;
+
             var query = _context.PlannerTasks
                 .AsNoTracking()
-                .Where(x => x.UserId == userId && x.EndDate < DateTime.Today && !x.IsCompleted);
+                .Where(x => x.UserId == userId &&
+                           x.EndDateTimeUtc < todayUtc &&
+                           !x.IsCompleted);
 
             if (taskType.HasValue)
             {
@@ -114,9 +130,129 @@ namespace PlannerParaLideres.Infrastructure.Repositories
             }
 
             return await query
-                .OrderByDescending(x => x.EndTime)
+                .OrderByDescending(x => x.EndDateTimeUtc)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
+                .ToListAsync();
+        }
+
+        public async Task<List<PlannerTask>> GetTasksByDateRangeUtcAsync(
+            string userId,
+            DateTime startUtc,
+            DateTime endUtc)
+        {
+            return await _context.PlannerTasks
+                .AsNoTracking()
+                .Where(x => x.UserId == userId &&
+                           x.StartDateTimeUtc >= startUtc &&
+                           x.EndDateTimeUtc <= endUtc)
+                .OrderBy(x => x.StartDateTimeUtc)
+                .ToListAsync();
+        }
+
+        public async Task<List<PlannerTask>> GetUpcomingTasksAsync(
+            string userId,
+            int days = 7,
+            TaskTypeEnum? taskType = null)
+        {
+            var nowUtc = DateTime.UtcNow;
+            var futureUtc = nowUtc.AddDays(days);
+
+            var query = _context.PlannerTasks
+                .AsNoTracking()
+                .Where(x => x.UserId == userId &&
+                           x.StartDateTimeUtc >= nowUtc &&
+                           x.StartDateTimeUtc <= futureUtc &&
+                           !x.IsCompleted);
+
+            if (taskType.HasValue)
+            {
+                query = query.Where(x => x.TaskType == taskType.Value);
+            }
+
+            return await query
+                .OrderBy(x => x.StartDateTimeUtc)
+                .ToListAsync();
+        }
+
+        public async Task<List<PlannerTask>> GetTasksForSyncAsync(
+            string userId,
+            DateTime lastSyncUtc)
+        {
+            return await _context.PlannerTasks
+                .AsNoTracking()
+                .IgnoreQueryFilters() // Incluir tarefas deletadas para sincronização
+                .Where(x => x.UserId == userId &&
+                           x.UpdatedAt > lastSyncUtc)
+                .OrderBy(x => x.UpdatedAt)
+                .ToListAsync();
+        }
+
+        public async Task<bool> HasConflictingTaskAsync(
+            string userId,
+            DateTime startUtc,
+            DateTime endUtc,
+            Guid? excludeTaskId = null)
+        {
+            var query = _context.PlannerTasks
+                .AsNoTracking()
+                .Where(x => x.UserId == userId &&
+                           !x.AllDay && // Não verificar conflitos para eventos all-day
+                           !x.IsCompleted &&
+                           // Verificar sobreposição de horários
+                           ((x.StartDateTimeUtc < endUtc && x.EndDateTimeUtc > startUtc)));
+
+            if (excludeTaskId.HasValue)
+            {
+                query = query.Where(x => x.Id != excludeTaskId.Value);
+            }
+
+            return await query.AnyAsync();
+        }
+
+        public async Task<Dictionary<DateTime, int>> GetTaskCountsByDateAsync(
+            string userId,
+            DateTime startDateUtc,
+            DateTime endDateUtc)
+        {
+            var tasks = await _context.PlannerTasks
+                .AsNoTracking()
+                .Where(x => x.UserId == userId &&
+                           x.StartDateUtc >= startDateUtc.Date &&
+                           x.StartDateUtc <= endDateUtc.Date)
+                .GroupBy(x => x.StartDateUtc.Date)
+                .Select(g => new { Date = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            return tasks.ToDictionary(x => x.Date, x => x.Count);
+        }
+
+        // Métodos auxiliares para manutenção
+        public async Task<int> CleanupOldDeletedTasksAsync(int daysOld = 30)
+        {
+            var cutoffDate = DateTime.UtcNow.AddDays(-daysOld);
+
+            var tasksToDelete = await _context.PlannerTasks
+                .IgnoreQueryFilters()
+                .Where(x => !x.IsActive && x.UpdatedAt < cutoffDate)
+                .ToListAsync();
+
+            if (tasksToDelete.Any())
+            {
+                _context.PlannerTasks.RemoveRange(tasksToDelete);
+                return tasksToDelete.Count;
+            }
+
+            return 0;
+        }
+
+        public async Task<List<PlannerTask>> GetOrphanedTasksAsync()
+        {
+            return await _context.PlannerTasks
+                .AsNoTracking()
+                .Where(x => !string.IsNullOrEmpty(x.GoogletaskId) ||
+                           !string.IsNullOrEmpty(x.MicrosofttaskId))
+                .Where(x => x.User == null) // Tarefas sem usuário associado
                 .ToListAsync();
         }
     }

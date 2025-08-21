@@ -13,6 +13,7 @@ using PlannerParaLideres.Shared.ResultPattern;
 using System.Net;
 
 namespace PlannerParaLideres.Application.Services.GoogleCalendarServices;
+
 public class GoogleCalendarService : IGoogleCalendarService
 {
     private readonly IConfiguration _config;
@@ -23,8 +24,8 @@ public class GoogleCalendarService : IGoogleCalendarService
         _config = config;
         _unitOfWork = unitOfWork;
     }
-    private const string GOOGLE_APP_NAME = "OAuth Protagonize";
 
+    private const string GOOGLE_APP_NAME = "OAuth Protagonize";
 
     public async Task<Result> SyncEventsFromGoogleCalendarAsync(AppUser user)
     {
@@ -102,6 +103,23 @@ public class GoogleCalendarService : IGoogleCalendarService
                     if (startDateTime.Value < cutoffDate)
                         continue;
 
+                    // Para novos eventos do Google Calendar, usar timezone padrão ou detectar do evento
+                    var userTimeZone = "America/Sao_Paulo"; // Timezone padrão
+
+                    // Tentar extrair timezone do evento se disponível
+                    if (!string.IsNullOrWhiteSpace(ev.Start?.TimeZone))
+                    {
+                        try
+                        {
+                            TimeZoneInfo.FindSystemTimeZoneById(ev.Start.TimeZone);
+                            userTimeZone = ev.Start.TimeZone;
+                        }
+                        catch
+                        {
+                            // Manter timezone padrão se inválido
+                        }
+                    }
+
                     var newTask = new PlannerTask(
                         title: ev.Summary ?? "(Sem título)",
                         description: ev.Description ?? string.Empty,
@@ -109,12 +127,13 @@ public class GoogleCalendarService : IGoogleCalendarService
                         isCompleted: false,
                         priority: Domain.Entities.Tasks.PriorityLevel.Nenhuma,
                         taskType: Domain.Entities.Tasks.TaskTypeEnum.PlannerTask,
-                        startDate: startDateTime.Value.Date,
-                        endDate: endDateTime.Value.Date,
-                        startTime: allDay ? TimeSpan.Zero : startDateTime.Value.TimeOfDay,
-                        endTime: allDay ? TimeSpan.Zero : endDateTime.Value.TimeOfDay,
+                        startDateLocal: startDateTime.Value.Date,
+                        endDateLocal: endDateTime.Value.Date,
+                        startTimeLocal: allDay ? TimeSpan.Zero : startDateTime.Value.TimeOfDay,
+                        endTimeLocal: allDay ? TimeSpan.Zero : endDateTime.Value.TimeOfDay,
                         allDay: allDay,
                         userId: user.Id,
+                        userTimeZone: userTimeZone,
                         monthFocusId: null,
                         yearFocusId: null,
                         leaderMonthlyChecklistItemId: null
@@ -125,21 +144,37 @@ public class GoogleCalendarService : IGoogleCalendarService
                 }
                 else
                 {
-                    if (
+                    // Verificar se houve mudanças
+                    var hasChanges =
                         existingTask.Title != ev.Summary ||
                         existingTask.Description != ev.Description ||
-                        existingTask.StartDateTime != startDateTime ||
-                        existingTask.EndDateTime != endDateTime ||
-                        existingTask.AllDay != allDay
-                    )
+                        existingTask.GetStartDateLocal(existingTask.UserTimeZone) != startDateTime.Value.Date ||
+                        existingTask.GetEndDateLocal(existingTask.UserTimeZone) != endDateTime.Value.Date ||
+                        existingTask.AllDay != allDay;
+
+                    if (!allDay)
                     {
-                        existingTask.UpdateDetails(ev.Summary ?? "(Sem título)", ev.Description ?? string.Empty, existingTask.Color, existingTask.Priority, existingTask.TaskType);
+                        hasChanges = hasChanges ||
+                            existingTask.GetStartTimeLocal(existingTask.UserTimeZone) != startDateTime.Value.TimeOfDay ||
+                            existingTask.GetEndTimeLocal(existingTask.UserTimeZone) != endDateTime.Value.TimeOfDay;
+                    }
+
+                    if (hasChanges)
+                    {
+                        existingTask.UpdateDetails(
+                            ev.Summary ?? "(Sem título)",
+                            ev.Description ?? string.Empty,
+                            existingTask.Color,
+                            existingTask.Priority,
+                            existingTask.TaskType);
+
                         existingTask.SetDatesAndTimes(
                             startDateTime.Value.Date,
                             endDateTime.Value.Date,
                             allDay ? TimeSpan.Zero : startDateTime.Value.TimeOfDay,
                             allDay ? TimeSpan.Zero : endDateTime.Value.TimeOfDay,
-                            allDay
+                            allDay,
+                            existingTask.UserTimeZone
                         );
 
                         await _unitOfWork.PlannerTaskRepository.UpdateAsync(existingTask);
@@ -186,97 +221,154 @@ public class GoogleCalendarService : IGoogleCalendarService
         return null;
     }
 
-
-
     public async Task CreateGoogleEventAsync(PlannerTask task, AppUser user)
     {
-        try { 
-
-        var credentials = await _unitOfWork.GoogleCalendarCredentialRepository.GetByUserIdAsync(user.Id);
-        if (credentials == null)
-            return;
-
-        if (credentials.Expiration <= DateTime.UtcNow)
+        try
         {
-            var refreshResult = await RefreshAccessToken(credentials);
-            if (!refreshResult)
+            var credentials = await _unitOfWork.GoogleCalendarCredentialRepository.GetByUserIdAsync(user.Id);
+            if (credentials == null)
                 return;
-        }
 
-        var service = new CalendarService(new BaseClientService.Initializer
-        {
-            HttpClientInitializer = GoogleCredential.FromAccessToken(credentials.AccessToken),
-            ApplicationName = GOOGLE_APP_NAME
-        });
+            if (credentials.Expiration <= DateTime.UtcNow)
+            {
+                var refreshResult = await RefreshAccessToken(credentials);
+                if (!refreshResult)
+                    return;
+            }
 
-            var saoPauloOffset = TimeSpan.FromHours(-3);
+            var service = new CalendarService(new BaseClientService.Initializer
+            {
+                HttpClientInitializer = GoogleCredential.FromAccessToken(credentials.AccessToken),
+                ApplicationName = GOOGLE_APP_NAME
+            });
 
             var newEvent = new Event
             {
                 Summary = task.Title,
-                Description = task.Description,
-                Start = new EventDateTime
-                {
-                    DateTimeDateTimeOffset = new DateTimeOffset(task.StartDateTime, saoPauloOffset)
-                    // NÃO usar .DateTime nem .TimeZone
-                },
-                End = new EventDateTime
-                {
-                    DateTimeDateTimeOffset = new DateTimeOffset(task.EndDateTime, saoPauloOffset)
-                },
-                Location = string.IsNullOrWhiteSpace(task.Location) ? null : task.Location
+                Description = task.Description
             };
+
+            if (task.AllDay)
+            {
+                // Para eventos all-day, usar apenas a data (sem horário)
+                var timeZoneInfo = TimeZoneInfo.FindSystemTimeZoneById(task.UserTimeZone);
+                var startLocal = TimeZoneInfo.ConvertTimeFromUtc(task.StartDateTimeUtc, timeZoneInfo);
+                var endLocal = TimeZoneInfo.ConvertTimeFromUtc(task.EndDateTimeUtc, timeZoneInfo);
+
+                newEvent.Start = new EventDateTime
+                {
+                    Date = startLocal.ToString("yyyy-MM-dd"),
+                    TimeZone = task.UserTimeZone
+                };
+                newEvent.End = new EventDateTime
+                {
+                    Date = endLocal.AddDays(1).ToString("yyyy-MM-dd"), // Google espera dia seguinte para all-day
+                    TimeZone = task.UserTimeZone
+                };
+            }
+            else
+            {
+                // Para eventos com horário específico, usar UTC
+                newEvent.Start = new EventDateTime
+                {
+                    DateTimeDateTimeOffset = new DateTimeOffset(task.StartDateTimeUtc, TimeSpan.Zero)
+                };
+                newEvent.End = new EventDateTime
+                {
+                    DateTimeDateTimeOffset = new DateTimeOffset(task.EndDateTimeUtc, TimeSpan.Zero)
+                };
+            }
+
+            if (!string.IsNullOrWhiteSpace(task.Location))
+            {
+                newEvent.Location = task.Location;
+            }
 
             var createdEvent = await service.Events.Insert(newEvent, "primary").ExecuteAsync();
 
-        task.SetGoogleTaskId(createdEvent.Id);
-        await _unitOfWork.PlannerTaskRepository.UpdateAsync(task);
-        await _unitOfWork.SaveChangesAsync();
-
-             }
+            task.SetGoogleTaskId(createdEvent.Id);
+            await _unitOfWork.PlannerTaskRepository.UpdateAsync(task);
+            await _unitOfWork.SaveChangesAsync();
+        }
         catch (Exception)
         {
+            // Log error but don't throw
         }
     }
 
     public async Task UpdateGoogleEventAsync(PlannerTask task, AppUser user)
     {
-        try { 
-        if (string.IsNullOrWhiteSpace(task.GoogletaskId))
-            return;
-
-        var credentials = await _unitOfWork.GoogleCalendarCredentialRepository.GetByUserIdAsync(user.Id);
-        if (credentials == null)
-            return;
-
-        if (credentials.Expiration <= DateTime.UtcNow)
+        try
         {
-            var refreshResult = await RefreshAccessToken(credentials);
-            if (!refreshResult)
+            if (string.IsNullOrWhiteSpace(task.GoogletaskId))
                 return;
-        }
 
-        var service = new CalendarService(new BaseClientService.Initializer
-        {
-            HttpClientInitializer = GoogleCredential.FromAccessToken(credentials.AccessToken),
-            ApplicationName = GOOGLE_APP_NAME
-        });
+            var credentials = await _unitOfWork.GoogleCalendarCredentialRepository.GetByUserIdAsync(user.Id);
+            if (credentials == null)
+                return;
 
-        var existingEvent = await service.Events.Get("primary", task.GoogletaskId).ExecuteAsync();
-        if (existingEvent == null)
-            return;
+            if (credentials.Expiration <= DateTime.UtcNow)
+            {
+                var refreshResult = await RefreshAccessToken(credentials);
+                if (!refreshResult)
+                    return;
+            }
 
-        existingEvent.Summary = task.Title;
-        existingEvent.Description = task.Description;
-        existingEvent.Start = new EventDateTime { DateTime = task.StartDateTime};
-        existingEvent.End = new EventDateTime { DateTime = task.EndDateTime};
-        existingEvent.Location = task.Location;
+            var service = new CalendarService(new BaseClientService.Initializer
+            {
+                HttpClientInitializer = GoogleCredential.FromAccessToken(credentials.AccessToken),
+                ApplicationName = GOOGLE_APP_NAME
+            });
 
-        await service.Events.Update(existingEvent, "primary", task.GoogletaskId).ExecuteAsync();
+            var existingEvent = await service.Events.Get("primary", task.GoogletaskId).ExecuteAsync();
+            if (existingEvent == null)
+                return;
 
+            existingEvent.Summary = task.Title;
+            existingEvent.Description = task.Description;
+
+            // Tratamento correto de timezone conforme o método Create
+            if (task.AllDay)
+            {
+                // Para eventos all-day, usar apenas a data (sem horário)
+                var timeZoneInfo = TimeZoneInfo.FindSystemTimeZoneById(task.UserTimeZone);
+                var startLocal = TimeZoneInfo.ConvertTimeFromUtc(task.StartDateTimeUtc, timeZoneInfo);
+                var endLocal = TimeZoneInfo.ConvertTimeFromUtc(task.EndDateTimeUtc, timeZoneInfo);
+
+                existingEvent.Start = new EventDateTime
+                {
+                    Date = startLocal.ToString("yyyy-MM-dd"),
+                    TimeZone = task.UserTimeZone
+                };
+                existingEvent.End = new EventDateTime
+                {
+                    Date = endLocal.AddDays(1).ToString("yyyy-MM-dd"), // Google espera dia seguinte para all-day
+                    TimeZone = task.UserTimeZone
+                };
+            }
+            else
+            {
+                // Para eventos com horário específico, usar UTC
+                existingEvent.Start = new EventDateTime
+                {
+                    DateTimeDateTimeOffset = new DateTimeOffset(task.StartDateTimeUtc, TimeSpan.Zero)
+                };
+                existingEvent.End = new EventDateTime
+                {
+                    DateTimeDateTimeOffset = new DateTimeOffset(task.EndDateTimeUtc, TimeSpan.Zero)
+                };
+            }
+
+            if (!string.IsNullOrWhiteSpace(task.Location))
+            {
+                existingEvent.Location = task.Location;
+            }
+
+            await service.Events.Update(existingEvent, "primary", task.GoogletaskId).ExecuteAsync();
         }
         catch (Exception)
         {
+            // Log error but don't throw
         }
     }
 
@@ -284,7 +376,6 @@ public class GoogleCalendarService : IGoogleCalendarService
     {
         try
         {
-
             if (string.IsNullOrWhiteSpace(task.GoogletaskId))
                 return;
 
@@ -307,15 +398,16 @@ public class GoogleCalendarService : IGoogleCalendarService
 
             await service.Events.Delete("primary", task.GoogletaskId).ExecuteAsync();
 
+            // Limpar o ID do Google após deletar com sucesso
             task.SetGoogleTaskId(string.Empty);
             await _unitOfWork.PlannerTaskRepository.UpdateAsync(task);
             await _unitOfWork.SaveChangesAsync();
         }
         catch (Exception)
         {
+            // Log error but don't throw
         }
     }
-
 
     private async Task<bool> RefreshAccessToken(GoogleCalendarCredential credential)
     {
@@ -348,5 +440,4 @@ public class GoogleCalendarService : IGoogleCalendarService
         await _unitOfWork.SaveChangesAsync();
         return true;
     }
-
 }
